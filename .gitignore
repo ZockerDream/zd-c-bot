@@ -1,0 +1,37 @@
+# Secrets & lokale Konfiguration (nur die *.example-Dateien gehören ins Repo)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Laufzeitdaten & Backups
+data/
+backups/
+logs/
+*.log
+*.dump
+
+# Node
+node_modules/
+npm-debug.log*
+/dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Tests
+tests/e2e/shots/
+
+# Graphify
+graphify-out/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
