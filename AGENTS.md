@@ -61,6 +61,7 @@ Harte Randbedingungen. Sie gelten für jede Änderung:
 - **Discord-IDs:** als `text` oder `bigint` speichern, nie als JavaScript-`number`. Discord-Snowflakes überschreiten den sicheren Ganzzahlbereich.
 - **Slash-Command-Registrierung:** Globale Befehle brauchen bis zu einer Stunde bis zur Verbreitung. Ist `DEV_GUILD_ID` gesetzt, registriert der Bot die Befehle nur auf diesem Server (sofort sichtbar), sonst global (`apps/bot/src/index.ts`). Beim Entfernen eines Befehls prüfen, ob er noch registriert ist, auch auf dem Entwicklungsserver.
 - **Dashboard-Parität (2026-12-19):** Keine Funktion ist nur im Dashboard oder nur als Befehl verfügbar; es gibt keine Dashboard-only-Funktionen. Jede Funktion ist einmal als Aktion in `packages/shared` bzw. der Service-Schicht definiert (Name, Eingabeschema, Rechteprüfung, Audit-Eintrag, Ergebnis). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungsschicht ist Teil davon. Das Aktions-Register listet je Aktion beide Wege; der Paritätstest (geplant) schlägt fehl, wenn einer fehlt. Neue Funktionen ohne beide Wege gelten als nicht fertig (TECHNICAL.md, Abschnitt 5.2; CONCEPT.md, Abschnitt 9).
+- **`/einstellungen` nicht als Unterbefehle bauen:** Kategorie und Option sind Optionen (`kategorie`, `option`, `wert`), damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen. Die Optionen je Kategorie kommen aus dem Schema in `packages/shared`, nicht hart im Befehl. Beide Bedienwege (Optionen und Embed-Panel) nutzen dieselbe Aktion; neue Einstellungen werden nur im Schema ergänzt.
 - **Geheimnisse:** `DISCORD_TOKEN`, `CLIENT_SECRET`, `SESSION_SECRET`, `BOT_INTERNAL_SECRET`, `LAVALINK_PASSWORD` nie im Repo, nie in Logs.
 
 ## Testen
@@ -115,6 +116,11 @@ Wünsche des Auftraggebers vom 2026-12-19:
 - Rolle „zd-c bot verwaltung“: Der Bot legt sie automatisch an, sobald er zu einem Server hinzugefügt wird (braucht „Rollen verwalten“).
 - Redirect (2026-12-19): immer `<PUBLIC_URL>/auth/callback`, vom Benutzer im Developer Portal eingetragen. Nicht aus der Anfrage gebildet.
 - Frontend und ORM auf Empfehlung festgelegt: React + Vite + TypeScript, Fastify, Drizzle. Der Auftraggeber hat die Wahl der Technik freigegeben.
+- Bedienwege `/einstellungen` (2026-12-19): zwei gleichwertige Wege. Direkt per `kategorie`, `option` (Autocomplete), `wert` (optional) oder ohne Angaben als Embed-Panel mit Buttons und Auswahlmenüs. Beide rufen dieselbe Aktion auf, mit Audit-Quelle `command` und denselben Rechten. Kategorie und Option sind Optionen, keine Unterbefehle (TECHNICAL.md, Abschnitte 5.2 und 6.3; CONCEPT.md, Abschnitt 9).
+- Aufteilung `/einstellungen` und Bereichsbefehle (2026-12-19): `/einstellungen` für alle Schalter und Standardwerte. `/automod`, `/autorollen` und `/log` für Regeln, Strafen-Stufen, Listen und Aktionen.
+- Kategorie `sprache` (2026-12-19): eigene Kategorie von `/einstellungen`, nicht mehr unter `allgemein`. Kategorien einheitlich: `allgemein`, `sprache`, `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs`.
+- Strafen-Stufen des Auto-Mods (2026-12-19): Verwarnung, Timeout, Kick, Bann gehören zu den Regeln und werden über `/automod` (und im Dashboard bei Auto-Mod) angelegt und geändert. `/einstellungen kategorie:automod` hält nur Schalter und Standardwerte.
+- Kategorie `anzeigen` entfällt (2026-12-19): Der Überblick kommt vom Embed-Panel (`/einstellungen` ohne Angaben) und von `/einstellungen kategorie:<…> option:<…>` ohne `wert`.
 
 ## Offene Punkte
 

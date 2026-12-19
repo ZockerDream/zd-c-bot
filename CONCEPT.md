@@ -83,7 +83,7 @@ Regeln für die Bank:
 - Wortfilter
 - Massen-Erwähnungen
 - Raid-Schutz (viele Beitritte in kurzer Zeit)
-- Strafen in Stufen (z. B. Warnung, Timeout, Kick, Ban). Die Stufen sind pro Regel einstellbar.
+- Strafen in Stufen (z. B. Warnung, Timeout, Kick, Ban). Die Stufen gehören zu den Regeln und werden über `/automod` angelegt und geändert, im Dashboard unter Auto-Mod (entschieden, 2026-12-19).
 
 ### 6.3 Join- und Leave-Audit
 
@@ -148,19 +148,25 @@ Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt
 
 | Befehl | Inhalt |
 |---|---|
-| `/einstellungen` | Alle Einstellungen: `allgemein` (Sprache, Währung und Startguthaben, Verwaltungsrolle), `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs` (Log-Kanäle, Ereignistypen an und aus), `anzeigen` |
+| `/einstellungen` | Alle Einstellungen aller Module, zwei gleichwertige Wege (siehe Bedienung unten): direkt per Optionen `kategorie`, `option`, `wert` oder ohne Angaben als Embed-Panel mit Buttons und Auswahlmenüs. Kategorien: `allgemein` (Währung und Startguthaben, Verwaltungsrolle), `sprache` (Sprache pro Server), `musik`, `tickets`, `casino`, `automod` (Schalter und Standardwerte, z. B. an und aus, Log-Kanal; Strafen-Stufen stehen unter `/automod`), `autorollen`, `logs` (Log-Kanäle, Ereignistypen an und aus). Überblick: ohne Angaben das Embed-Panel, mit `kategorie` und `option` ohne `wert` der aktuelle Wert. |
 | `/musik` | Wiedergabe, Queue, Playlists, Teilen |
 | `/ticket` | Ticket öffnen, Ticket bearbeiten (übernehmen, zuweisen, Priorität, Status, schließen), Panels und Support-Gruppen |
 | `/bank` | Konto, täglich, Überweisung, Rangliste, Korrektur per Ledger-Buchung (Verwaltung) |
 | `/casino` | Blackjack, Roulette |
 | `/mitglied` | `info`, `liste` (mit Suche), `rolle-geben`, `rolle-entfernen` |
 | `/mod` | `warn`, `timeout`, `kick`, `ban`, `aufheben`, `verlauf` |
-| `/automod` | Regeln und Strafen-Stufen anzeigen und ändern |
+| `/automod` | Regeln und Strafen-Stufen anlegen, anzeigen und ändern. Schalter und Standardwerte des Auto-Mods stehen unter `/einstellungen kategorie:automod` |
 | `/autorollen` | Auto-Rollen-Regeln anzeigen und ändern |
 | `/log` | `anzeigen` (mit Filter), `exportieren` (CSV oder JSON), `löschen` (mit Bestätigung) |
 | `/nutzerdaten` | `suchen`, `exportieren`, `löschen` (mit Bestätigung, nur Verwaltungsrolle) |
 
-**Offen:** Die Modul-Einstellungen (`/einstellungen automod`, `/einstellungen autorollen`, `/einstellungen logs`) überschneiden sich mit `/automod`, `/autorollen` und `/log`. Vorschlag: Die Bereichsbefehle halten Regeln und Listen, `/einstellungen` die Schalter und Standardwerte. Die Entscheidung liegt beim Auftraggeber.
+**Bedienung von `/einstellungen` (entschieden, 2026-12-19):** Der Befehl hat zwei gleichwertige Wege.
+1. **Direkt per Optionen:** `/einstellungen kategorie:<…> option:<…> [wert:<…>]`. `kategorie` ist eine feste Auswahl. `option` ist ein Autocomplete-Feld, das nur die Optionen der gewählten Kategorie anbietet. `wert` ist optional: Ohne `wert` zeigt der Bot den aktuellen Wert, mit `wert` setzt er ihn (Typ-Prüfung und Grenzen aus dem Schema, Auswahlwerte per Autocomplete, Ja/Nein als Boolean). Kategorie und Option sind Optionen und keine Unterbefehle, damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen (Autocomplete liefert höchstens 25 Vorschläge).
+2. **Als Embed mit Buttons:** `/einstellungen` ohne Angaben öffnet ein Panel (Embed) mit einer Kategorieauswahl (Select-Menü oder Buttons). Eine Kategorie zeigt ihre aktuellen Werte als Embed. Schalter (Ja/Nein) sind Buttons, Auswahlwerte (Sprache, Kanal, Rolle) Select-Menüs, Text und Zahlen öffnen ein Modal. Jede Änderung wird sofort gespeichert, das Embed aktualisiert sich. Die Antwort ist nur für den Aufrufer sichtbar (ephemeral). Nach kurzer Zeit ohne Bedienung werden die Buttons deaktiviert.
+
+Beide Wege rufen dieselbe Aktion der gemeinsamen Aktionsschicht auf, schreiben denselben Audit-Eintrag (Quelle „Befehl“) und prüfen dieselben Rechte (Verwaltungsrolle oder Server-Eigentümer, Prüfung im Bot). Das Dashboard ist ein dritter Weg auf dieselbe Aktion. Die Optionen je Kategorie kommen aus einem Schema in `packages/shared`, aus dem Dashboard-Formulare, Autocomplete und Embed-Panel erzeugt werden.
+
+**Aufteilung `/einstellungen` und Bereichsbefehle (2026-12-19):** `/einstellungen` ist der Weg für alle **Einstellungen** (Schalter und Standardwerte) aller Module. `/automod`, `/autorollen` und `/log` halten **Regeln, Strafen-Stufen, Listen und Aktionen** (Regel anlegen, Strafen-Stufe ändern, Liste anzeigen, Log anzeigen, exportieren und löschen).
 
 **Grenzen von Discord und Umgang damit (festgehalten):**
 - Befehle haben höchstens 2 Ebenen (Gruppe → Untergruppe → Befehl) und eine begrenzte Zahl an Optionen. Deshalb wenige Gruppen mit Untergruppen.
@@ -179,7 +185,7 @@ Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt
 
 ## 10. Benutzer- und Rechtekonzept
 
-- **Dashboard-Zugang:** Anmeldung über Discord (OAuth2). Ein Benutzer sieht nur die Server, auf denen er die Rolle „zd-c bot verwaltung“ trägt. Der Server-Eigentümer hat immer Zugang. Die Rolle ist der Standardname; der Bot speichert pro Server ihre ID, sodass sie im Dashboard oder per Befehl `/einstellungen allgemein` neu zugewiesen werden kann. Der Bot legt die Rolle automatisch an, sobald er zu einem Server hinzugefügt wird (entschieden, 2026-12-19), falls sie nicht schon existiert. Dafür braucht er die Berechtigung „Rollen verwalten“.
+- **Dashboard-Zugang:** Anmeldung über Discord (OAuth2). Ein Benutzer sieht nur die Server, auf denen er die Rolle „zd-c bot verwaltung“ trägt. Der Server-Eigentümer hat immer Zugang. Die Rolle ist der Standardname; der Bot speichert pro Server ihre ID, sodass sie im Dashboard oder per Befehl `/einstellungen kategorie:allgemein option:Verwaltungsrolle` neu zugewiesen werden kann. Der Bot legt die Rolle automatisch an, sobald er zu einem Server hinzugefügt wird (entschieden, 2026-12-19), falls sie nicht schon existiert. Dafür braucht er die Berechtigung „Rollen verwalten“.
 - **Rechte pro Modul:** Noch nicht festgelegt. Feinere Rechte (Lesen und Ändern je Modul) sind eine spätere Option und werden nicht umgesetzt, bis sie entschieden sind.
 - **Ticket-Rechte:** Über die Support-Gruppen (Abschnitt 4).
 - **Befehle für Verwaltung und Moderation:** Nur für die Rolle „zd-c bot verwaltung“ und den Server-Eigentümer, geprüft im Bot (Abschnitt 9). Normale Nutzerbefehle (Musik, Tickets, Bank, Casino) stehen allen Mitgliedern offen.
@@ -215,6 +221,11 @@ Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt
 - **Redirect (entschieden, 2026-12-19):** Die Redirect-URL ist immer `<PUBLIC_URL>/auth/callback`, vom Benutzer im Developer Portal eingetragen. Sie wird nicht aus der Anfrage gebildet.
 - **Dashboard-Parität per Slash-Commands (entschieden, 2026-12-19):** Alles, was im Dashboard geht, auch per Slash-Command im Discord. Ersetzt die frühere Ausnahme „komplexe Bearbeitung bleibt Dashboard-only“. Es gibt keine Dashboard-only-Funktionen mehr. Beide Wege führen dieselbe Aktion aus und schreiben in dieselbe Datenbank (Abschnitt 9).
 - **Rollen automatisch anlegen (entschieden, 2026-12-19):** Der Bot legt „zd-c bot verwaltung“ an, sobald er zu einem Server hinzugefügt wird (Abschnitt 10).
+- **Bedienwege von `/einstellungen` (entschieden, 2026-12-19):** Zwei gleichwertige Wege: direkt per Optionen (`kategorie`, `option`, `wert`) oder ohne Angaben als Embed-Panel mit Buttons und Auswahlmenüs. Beide rufen dieselbe Aktion auf, schreiben denselben Audit-Eintrag (Quelle „Befehl“) und prüfen dieselben Rechte. Kategorie und Option sind Optionen statt Unterbefehle (Abschnitt 9).
+- **Aufteilung `/einstellungen` und Bereichsbefehle (entschieden, 2026-12-19):** `/einstellungen` für alle Schalter und Standardwerte aller Module (Abschnitt 9). `/automod`, `/autorollen` und `/log` für Regeln, Strafen-Stufen, Listen und Aktionen.
+- **Kategorie `sprache` (entschieden, 2026-12-19):** Sprache ist eine eigene Kategorie von `/einstellungen` und nicht mehr Teil von `allgemein`. Die Kategorienliste ist überall einheitlich: `allgemein`, `sprache`, `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs`.
+- **Strafen-Stufen des Auto-Mods (entschieden, 2026-12-19):** Verwarnung, Timeout, Kick und Bann gehören zu den Regeln. Angelegt und geändert werden sie über `/automod` und im Dashboard bei Auto-Mod, nicht über `/einstellungen`. `/einstellungen kategorie:automod` hält nur Schalter und Standardwerte (z. B. Auto-Mod an und aus, Log-Kanal für Auto-Mod).
+- **Kategorie `anzeigen` entfällt (entschieden, 2026-12-19):** Der Überblick kommt vom Embed-Panel (`/einstellungen` ohne Angaben) und von `/einstellungen kategorie:<…> option:<…>` ohne `wert`.
 
 ### Noch offen
 

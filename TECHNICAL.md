@@ -139,6 +139,7 @@ Regeln für das Ledger:
 - `auto_roles(id, guild_id, trigger[join|reaction], role_id, message_id nullable, emoji nullable)`
 - `automod_rules(id, guild_id, type[spam|links|words|mentions|raid], config jsonb, enabled)`
 - `automod_actions(id, guild_id, rule_id, user_id, step[warn|timeout|kick|ban], reason, created_at)`
+- Strafen-Stufen (Verwarnung, Timeout, Kick, Bann) je Regel liegen in `automod_rules.config` und werden über `/automod` bzw. das Dashboard (Auto-Mod) gesetzt. Schalter und Standardwerte des Auto-Mods (`/einstellungen kategorie:automod`) liegen in `guild_settings` (2026-12-19).
 
 ### 4.6 Ereignisse der Mitglieder
 
@@ -159,7 +160,7 @@ Regeln für das Ledger:
 - Die ID der Rolle „zd-c bot verwaltung“ steht pro Server in `guild_settings` unter dem Schlüssel `dashboard_role_id` (Discord-ID als `text`). Der Name ist der Standard; geprüft wird über die ID.
 - Der Server-Eigentümer hat immer Zugang. Das ergibt sich aus den Discord-Daten und wird nicht gespeichert.
 - Der Bot legt die Rolle beim Beitritt an, falls sie fehlt (entschieden, 2026-12-19; braucht „Rollen verwalten“). Beim Start prüft er alle vorhandenen Server genauso (`guild-setup.ts`). Ist die gespeicherte ID noch auf dem Server vorhanden, passiert nichts. Fehlt sie, sucht der Bot eine Rolle mit dem Standardnamen und verknüpft sie, sonst legt er eine neue an. Die ID steht dann in `guild_settings`, Schlüssel `dashboard_role_id`, `updated_by` = `system`. Dazu ein Eintrag in `audit_log` mit `actor_type` = `system` und Ereignis `dashboard_role.created` bzw. `dashboard_role.linked`.
-- Neu zuweisbar im Dashboard oder per Befehl `/einstellungen allgemein` (Abschnitt 5.2). Beides ist noch nicht gebaut.
+- Neu zuweisbar im Dashboard oder per Befehl `/einstellungen kategorie:allgemein option:Verwaltungsrolle` (Abschnitt 5.2). Beides ist noch nicht gebaut.
 - Die frühere Tabelle `dashboard_roles` entfällt. Feinere Rechte pro Modul sind eine spätere Option und noch nicht modelliert.
 
 ### 4.9 Moderationsmaßnahmen (Vorschlag)
@@ -188,7 +189,8 @@ Für Nachrichten an den Bot gilt: nur Aktionen, die über `packages/shared` defi
 
 Jede Funktion ist eine Aktion. Jede Aktion ist im Dashboard und als Slash-Command verfügbar (CONCEPT.md, Abschnitt 9). Beide Wege müssen identisch arbeiten.
 
-- **Aktionsschicht in `packages/shared`:** Jede Aktion wird einmal definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis. Das Eingabeschema ist validiert. Je Modul beschreibt es Feldnamen, Typen, Grenzen und Standardwerte; Dashboard-Formulare und Befehlsoptionen leiten sich daraus ab. Die Einstellungen sind Teil dieser Schicht. Ihre Schreibvorgänge laufen über eine gemeinsame Funktion, die `guild_settings` aktualisiert.
+- **Aktionsschicht in `packages/shared`:** Jede Aktion wird einmal definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis. Das Eingabeschema ist validiert. Je Modul beschreibt es Feldnamen, Typen, Grenzen und Standardwerte; Dashboard-Formulare und Befehlsoptionen leiten sich daraus ab. Die Einstellungen sind Teil dieser Schicht. Ihre Schreibvorgänge laufen über eine gemeinsame Funktion, die `guild_settings` aktualisiert. Das Schema der Einstellungen je Kategorie liegt in `packages/shared`; daraus werden Dashboard-Formulare, Autocomplete und das Embed-Panel erzeugt. Kategorien (einheitlich überall): `allgemein`, `sprache`, `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs`.
+- **Bedienwege `/einstellungen` (entschieden, 2026-12-19):** Zwei gleichwertige Aufrufer derselben Aktion. (1) Direkt: `kategorie` (feste Auswahl), `option` (Autocomplete, nur Optionen der Kategorie, höchstens 25 Vorschläge), `wert` (optional; ohne `wert` Anzeige des aktuellen Werts, mit `wert` Setzen mit Typ-Prüfung und Grenzen aus dem Schema; Ja/Nein als Boolean). (2) Ohne Angaben: Embed-Panel mit Kategorieauswahl (Select-Menü oder Buttons). Schalter als Buttons, Auswahlwerte als Select-Menüs, Text und Zahlen per Modal. Jede Änderung sofort speichern und das Embed aktualisieren. Antwort ephemeral. Ein Inaktivitäts-Timeout deaktiviert die Buttons. Beide Wege schreiben den Audit-Eintrag mit `source` = `command` und prüfen die Rechte im Bot.
 - **Dünne Aufrufer:** Dashboard-Route und Slash-Command rufen dieselbe Aktion auf. Keine eigene Logik in einem der beiden Wege.
 - **Ausführung:** Aktionen mit Wirkung auf Discord (z. B. Kick, Rollen, Musik) laufen im Bot. Das Dashboard ruft sie über die interne API auf (Abschnitt 5), die Slash-Commands direkt. Bank-Buchungen laufen nur im Bot (Abschnitt 2).
 - **Aktions-Register (geplant):** Ein Register (Vorschlag: `packages/shared/src/actions/register.ts`) listet je Aktion die Dashboard-Route und den Slash-Command. Der Paritätstest (geplant) schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
@@ -228,6 +230,7 @@ Die Liste wird beim Aufsetzen festgelegt und nur so weit vergeben, wie Funktione
 - Registrierung: Ist `DEV_GUILD_ID` gesetzt, pro Server (sofort sichtbar), sonst global. Umgesetzt in `apps/bot/src/index.ts` bei `ClientReady`. Details in AGENTS.md, „Fallstricke“.
 - Bisher nur `/ping` (antwortet ephemeral mit „Pong.“). Neue Befehle in `apps/bot/src/commands/index.ts` eintragen.
 - Befehlsgruppen (entschieden, 2026-12-19, CONCEPT.md, Abschnitt 9): `/einstellungen`, `/musik`, `/ticket`, `/bank`, `/casino`, `/mitglied`, `/mod`, `/automod`, `/autorollen`, `/log`, `/nutzerdaten`. Je Gruppe ein Ordner unter `apps/bot/src/commands/`; die Befehle rufen nur die Aktionen auf (Abschnitt 5.2). Rechteprüfung im Bot. Noch nicht gebaut.
+- `/einstellungen` ist ein flacher Befehl ohne Unterbefehle: Kategorie und Option sind Optionen (`kategorie`, `option`, `wert`), keine Untergruppen. Damit greifen die Discord-Grenzen für Untergruppen und Auswahllisten nicht. Der Befehl ohne Angaben öffnet das Embed-Panel (Abschnitt 5.2). Auswahl und Autocomplete kommen aus dem Einstellungsschema in `packages/shared`.
 - Discord begrenzt Befehle auf höchstens 2 Ebenen unter dem Befehlsnamen (Gruppe → Untergruppe → Befehl), die Zahl der Optionen, die Zahl der Top-Level-Befehle und die Größe einer Antwort. Umgang damit: CONCEPT.md, Abschnitt 9.
 
 ## 7. Umgebungsvariablen
