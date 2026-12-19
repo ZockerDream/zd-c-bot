@@ -1,0 +1,21 @@
+# Lavalink-Konfiguration. Das Passwort kommt aus LAVALINK_SERVER_PASSWORD (docker-compose.yml).
+server:
+  port: 2333
+  address: 0.0.0.0
+
+lavalink:
+  server:
+    sources:
+      youtube: false   # Das eingebaute YouTube wird durch ein Plugin ersetzt (Musik-Modul).
+      bandcamp: true
+      soundcloud: true
+      twitch: true
+      vimeo: true
+      http: true
+      local: false
+  # Plugins für YouTube und Spotify-Metadaten (z. B. youtube-source, LavaSrc) kommen im Musik-Modul.
+  # Plugin-Namen und Versionen beim Aufsetzen prüfen, nicht aus dem Gedächtnis eintragen.
+
+logging:
+  level:
+    root: INFO

@@ -9,7 +9,7 @@ Diese Datei gilt für jede KI, die an diesem Projekt weiterarbeitet (`CLAUDE.md`
 3. Die Punkte unter „Offene Punkte“ am Ende kennen, bevor du dort etwas änderst oder neu erfindest.
 4. Vor dem Abschluss einer Änderung: Tests laufen lassen (siehe „Testen“) und Doku mitpflegen. Ergebnisse ehrlich berichten, auch Fehlschläge und Nicht-Getestetes.
 
-Kurzbeschreibung: Eigenständiger Discord-Bot (Musik im Sprachkanal, Tickets, Minispiele mit virtueller Währung, Management, Audit-Log), verwaltbar über ein Web-Dashboard. Status: Entwurf, Dokumentation steht, Code noch nicht.
+Kurzbeschreibung: Eigenständiger Discord-Bot (Musik im Sprachkanal, Tickets, Minispiele mit virtueller Währung, Management, Audit-Log), verwaltbar über ein Web-Dashboard und Slash-Commands (Dashboard-Parität). Status: Grundgerüst steht (Monorepo, Compose-Stack, Datenbank-Migrationen, Bot mit `/ping` und Verwaltungsrolle, Dashboard-Platzhalter), Module folgen. Was im Code tatsächlich vorhanden ist, steht in TECHNICAL.md, Abschnitt 2 und 8.
 
 ## Arbeitsweise
 
@@ -18,6 +18,8 @@ Kurzbeschreibung: Eigenständiger Discord-Bot (Musik im Sprachkanal, Tickets, Mi
 - Keine Zugangsdaten, Tokens oder `.env`-Dateien einchecken. Nur `.env.example` gehört ins Repo.
 - Antworten und Doku auf Deutsch.
 - Doku (README, CONCEPT, TECHNICAL, diese Datei) bei jeder relevanten Änderung mitpflegen.
+- Arbeitsverzeichnis: `/opt/docker/zd-c bot`. Der Pfad enthält ein Leerzeichen. In Shell-Befehlen den Pfad immer in Anführungszeichen setzen (`cd "/opt/docker/zd-c bot"`).
+- `tsconfig.base.json` setzt `"types": ["node"]` explizit. Diese Zeile nicht entfernen, und in neuen `tsconfig.json` nicht überschreiben, sonst fehlen die Node-Typen.
 
 ## Modellwahl
 
@@ -51,24 +53,37 @@ Harte Randbedingungen. Sie gelten für jede Änderung:
 - **Limits und Cooldowns:** Einsatz pro Runde, Tageslimit, Cooldowns für Täglich, Spiele und Überweisungen.
 - **YouTube:** Wiedergabe durch Bots verstößt gegen die YouTube-Nutzungsbedingungen und kann jederzeit blockiert werden. Als Risiko behandeln. Alternativen: eigene Dateien, Radio-Streams.
 - **Spotify:** nicht streamen. Nur Metadaten auflösen und auf YouTube suchen.
-- **DSGVO:** Audit-Log und Ticket-Transkripte enthalten personenbezogene Daten. Keine automatische Löschung. Löschung nur manuell im Dashboard. Löschwünsche über das Ticket der Kategorie „Datenschutz“ nach CONCEPT.md, Abschnitt 11 (Nachrichteninhalte entfernen, Ledger anonymisieren).
+- **DSGVO:** Audit-Log und Ticket-Transkripte enthalten personenbezogene Daten. Keine automatische Löschung. Löschung nur manuell durch einen Admin, im Dashboard oder per Befehl mit Bestätigung. Löschwünsche über das Ticket der Kategorie „Datenschutz“ nach CONCEPT.md, Abschnitt 11 (Nachrichteninhalte entfernen, Ledger anonymisieren).
 - **Privilegierte Intents:** `GuildMembers` und `MessageContent` sind im Developer Portal zu aktivieren. Ohne sie fehlen Beitritte, Rollenänderungen und Nachrichteninhalte. Ab 100 Servern ist die Discord-Verifizierung nötig.
 - **Profiländerungen:** Avatar- und Namensänderungen über `guildMemberUpdate` und `userUpdate`. Für `userUpdate` kann der Presence-Intent nötig sein. Beim Aufsetzen prüfen.
 - **Audit-Log des Servers:** Wer jemanden gekickt oder eine Rolle geändert hat, steht nur im Discord-Audit-Log. Der Bot braucht dafür „Audit-Log anzeigen“.
 - **Rate-Limits:** Discord begrenzt Anfragen pro Route und global. Massenaktionen (Rollen an viele Mitglieder, Massen-Löschen von Nachrichten, Auto-Mod-Löschungen) nur gedrosselt ausführen und 429-Antworten beachten.
 - **Discord-IDs:** als `text` oder `bigint` speichern, nie als JavaScript-`number`. Discord-Snowflakes überschreiten den sicheren Ganzzahlbereich.
-- **Slash-Command-Registrierung:** Globale Befehle brauchen bis zu einer Stunde bis zur Verbreitung. Für die Entwicklung pro Server registrieren. Beim Entfernen eines Befehls prüfen, ob er noch registriert ist. Die Registrierungsstrategie wird beim Aufsetzen festgelegt.
-- **Einstellungen nur über die gemeinsame Einstellungsschicht:** Jede Einstellung nur über die gemeinsame Einstellungsschicht in `packages/shared` ändern, nie getrennt in Bot und Dashboard. Dashboard und Slash-Commands (`/einstellungen`) müssen identisch wirken (TECHNICAL.md, Abschnitt 5.2).
+- **Slash-Command-Registrierung:** Globale Befehle brauchen bis zu einer Stunde bis zur Verbreitung. Ist `DEV_GUILD_ID` gesetzt, registriert der Bot die Befehle nur auf diesem Server (sofort sichtbar), sonst global (`apps/bot/src/index.ts`). Beim Entfernen eines Befehls prüfen, ob er noch registriert ist, auch auf dem Entwicklungsserver.
+- **Dashboard-Parität (2026-12-19):** Keine Funktion ist nur im Dashboard oder nur als Befehl verfügbar; es gibt keine Dashboard-only-Funktionen. Jede Funktion ist einmal als Aktion in `packages/shared` bzw. der Service-Schicht definiert (Name, Eingabeschema, Rechteprüfung, Audit-Eintrag, Ergebnis). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungsschicht ist Teil davon. Das Aktions-Register listet je Aktion beide Wege; der Paritätstest (geplant) schlägt fehl, wenn einer fehlt. Neue Funktionen ohne beide Wege gelten als nicht fertig (TECHNICAL.md, Abschnitt 5.2; CONCEPT.md, Abschnitt 9).
 - **Geheimnisse:** `DISCORD_TOKEN`, `CLIENT_SECRET`, `SESSION_SECRET`, `BOT_INTERNAL_SECRET`, `LAVALINK_PASSWORD` nie im Repo, nie in Logs.
 
 ## Testen
 
-**Geplant, noch nicht eingerichtet.**
+**Stand: Keine Tests.** Vorhanden sind nur Build und Typprüfung. Vor dem Abschluss einer Änderung mindestens `pnpm build` und `pnpm typecheck` ausführen und Ergebnisse berichten.
 
-- Unit-Tests: Vitest (Vorschlag).
+Geplant, noch nicht eingerichtet:
+
+- Unit-Tests: Vitest (Vorschlag). Das Root-Skript `pnpm test` läuft bereits über alle Pakete mit `--if-present`, ist aber leer.
+- Paritätstest (Aktions-Register): schlägt fehl, wenn eine Aktion keine Dashboard-Route oder keinen Slash-Command hat.
 - Integrationstests gegen PostgreSQL, Wegwerf-Container.
 - Bank-Ledger-Tests (Saldo, Idempotenz, Rollback, parallele Buchungen) sind als Schwerpunkt vorgesehen.
-- Befehle für Tests, Lint, Build und Start: werden beim Aufsetzen ergänzt. Diese Datei dann aktualisieren.
+
+## Befehle
+
+Aus dem Repo-Verzeichnis (`cd "/opt/docker/zd-c bot"`):
+
+- Build: `pnpm build`
+- Typprüfung: `pnpm typecheck`
+- Neue Datenbank-Migration nach Schema-Änderung in `packages/db/src/schema.ts`: `pnpm db:generate` (legt eine Datei unter `packages/db/drizzle/` an, mit committen)
+- Start des Stacks: `docker compose up -d --build` (braucht eine `.env` aus `.env.example`)
+- Logs: `docker compose logs -f bot` bzw. `dashboard`
+- Stopp: `docker compose down` (ohne `-v`, sonst gehen die Datenbank-Volumes verloren)
 
 ## Anforderungen
 
@@ -77,9 +92,10 @@ Wünsche des Auftraggebers vom 2026-12-19:
 - **Music Player:** Play/Stop, Spotify/YouTube, Playlists, Queue, Share.
 - **Ticket Bot:** Ticket erstellen, Tickets verwalten, Support-Gruppen und Ähnliches.
 - **Minispiele:** Casino (Blackjack, Roulette), Banking-System.
-- **Management:** Auto-Rollen; Auto-Mod mit Join/Leave-Audit, Benutzer bearbeiten, Erkennung von Avatar- und Namensänderungen und Ähnlichem.
+- **Management:** Auto-Rollen; Auto-Mod mit Join/Leave-Audit, Mitglieder und Moderation, Erkennung von Avatar- und Namensänderungen und Ähnlichem.
 - **Log:** Audit-Log für wirklich alles.
-- **Dashboard:** Alles muss über ein Web-Dashboard verwaltbar sein.
+- **Dashboard:** Alles muss über ein Web-Dashboard verwaltbar sein, und alles, was dort geht, auch per Slash-Command (Dashboard-Parität, siehe Fallstricke).
+- **Mitglieder-Seite im Dashboard (2026-12-19, Mockup liegt vor):** Liste aller Mitglieder mit Suche. Rollenverwaltung pro Mitglied: Rollen geben und entziehen; der Bot vergibt nur Rollen unterhalb seiner eigenen in der Hierarchie. Moderation: Warnen, Timeout (Dauer 10 Min, 1 Std, 1 Tag oder 7 Tage), Kick, Bann, Aufheben, jeweils mit Grund; Kick und Bann mit Bestätigung. Verlauf der Maßnahmen. Jede Maßnahme im Audit-Log. Dieselben Aktionen per Befehl (`/mitglied`, `/mod`).
 - **Eigenständigkeit:** Der Bot ist 100 % eigenständig, ohne Anbindung an andere Projekte.
 - Start: zuerst die Dokumentation schreiben.
 
@@ -90,12 +106,12 @@ Wünsche des Auftraggebers vom 2026-12-19:
 - Währung „ZD-Coins“, Startguthaben 50000 (Standardwert pro Server, im Dashboard änderbar).
 - Sprache: Deutsch und Englisch. Pro Server einstellbar, pro Nutzer optional. Dashboard zweisprachig.
 - HTTPS ist Pflicht (2026-12-19): Der Benutzer erreicht das Dashboard nur über HTTPS. Die Adresse steht in der `.env` als `PUBLIC_URL` (Pflicht, `https://…`). Der Stack enthält keinen Proxy und kein TLS; der Betreiber setzt einen eigenen Proxy mit Zertifikat davor. `TRUST_PROXY=true` (Vorgabe). Cookies immer `Secure`, `HttpOnly`, `SameSite=Lax`. Redirect-URL `<PUBLIC_URL>/auth/callback`, im Developer Portal vom Benutzer eingetragen. Direkter Zugriff per `http://ip:port` wird nicht unterstützt.
-- Konfiguration per Slash-Commands (2026-12-19): Alles, was das Dashboard einstellen kann, auch per `/einstellungen` im Discord. Befehle nur für Rolle „zd-c bot verwaltung“ und Server-Eigentümer, Prüfung im Bot. Jede Änderung mit Audit-Quelle `command` oder `dashboard`. Komplexe Bearbeitung bleibt Dashboard-only (CONCEPT.md, Abschnitt 9).
+- Dashboard-Parität per Slash-Commands (2026-12-19): Alles, was das Dashboard kann, geht auch per Slash-Command. Die frühere Ausnahme „komplexe Bearbeitung bleibt Dashboard-only“ entfällt; es gibt keine Dashboard-only-Funktionen mehr. Befehle für Verwaltung und Moderation nur für Rolle „zd-c bot verwaltung“ und Server-Eigentümer, Prüfung im Bot. Jede Aktion mit Audit-Quelle `command` oder `dashboard`. Nutzerdaten-Löschung per Befehl mit Bestätigungsschritt, nur Verwaltungsrolle (CONCEPT.md, Abschnitt 9).
 - Musikquellen: YouTube und Spotify. Spotify nur als Metadaten, Wiedergabe über YouTube. Risiko bleibt als Hinweis.
 - Dashboard-Live-Aktionen: interne HTTP-API des Bots (`BOT_INTERNAL_SECRET`, nur Docker-Netz). LISTEN/NOTIFY verworfen. Live-Anzeigen per SSE oder WebSocket.
-- Aufbewahrung: kein automatisches Löschen, nur manuell im Dashboard.
+- Aufbewahrung: kein automatisches Löschen, nur manuell, im Dashboard oder per Befehl.
 - Dashboard-Login per Discord OAuth2. Zugriff nur für Mitglieder mit der Rolle „zd-c bot verwaltung“ auf dem jeweiligen Server, Server-Eigentümer immer. Rollen-ID pro Server gespeichert, neu zuweisbar. Ersetzt die Regel „Server verwalten oder konfigurierte Rolle“.
-- Löschwünsche über die feste Ticket-Kategorie „Datenschutz“. Der Admin bearbeitet sie im Dashboard unter „Nutzerdaten“. Der Slash-Command `/datenschutz` entfällt.
+- Löschwünsche über die feste Ticket-Kategorie „Datenschutz“. Der Admin bearbeitet sie im Dashboard unter „Nutzerdaten“ oder per `/nutzerdaten`. Der Slash-Command `/datenschutz` entfällt.
 - Rolle „zd-c bot verwaltung“: Der Bot legt sie automatisch an, sobald er zu einem Server hinzugefügt wird (braucht „Rollen verwalten“).
 - Redirect (2026-12-19): immer `<PUBLIC_URL>/auth/callback`, vom Benutzer im Developer Portal eingetragen. Nicht aus der Anfrage gebildet.
 - Frontend und ORM auf Empfehlung festgelegt: React + Vite + TypeScript, Fastify, Drizzle. Der Auftraggeber hat die Wahl der Technik freigegeben.

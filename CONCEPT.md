@@ -2,7 +2,7 @@
 
 Das *Was*: Funktionen, Abläufe und Entscheidungen. Das *Wie* steht in [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Anforderungen vom 2026-12-19. Noch nichts implementiert. Alles, was als „Vorschlag“ markiert ist, ist nicht entschieden.
+Stand: Anforderungen vom 2026-12-19. Umgesetzt ist bisher nur das Grundgerüst (Compose-Stack, Datenbank-Migrationen, Bot mit `/ping` und Verwaltungsrolle, Dashboard-Platzhalter; siehe TECHNICAL.md). Die Funktionen dieses Dokuments sind noch nicht implementiert. Alles, was als „Vorschlag“ markiert ist, ist nicht entschieden.
 
 ## 1. Ziel
 
@@ -74,7 +74,7 @@ Regeln für die Bank:
 
 - Rollen bei Beitritt des Mitglieds.
 - Rollen bei Reaktion auf eine Nachricht (Reaktionsrollen).
-- Regeln pro Server, im Dashboard verwaltbar.
+- Regeln pro Server, im Dashboard und per `/autorollen` verwaltbar.
 
 ### 6.2 Auto-Mod
 
@@ -89,9 +89,19 @@ Regeln für die Bank:
 
 Beitritte, Austritte, Kicks und Bans werden protokolliert. Wer jemanden gekickt oder eine Rolle geändert hat, ergibt sich nur aus dem Discord-Audit-Log. Der Bot kann diese Angabe nur mit der Berechtigung „Audit-Log anzeigen“ lesen.
 
-### 6.4 Benutzer bearbeiten
+### 6.4 Mitglieder und Moderation
 
-Über das Dashboard und über Befehle: Timeout, Kick, Ban, Rollen ändern, Spitzname ändern. Jede Aktion landet im Audit-Log (Abschnitt 7).
+Die Seite „Mitglieder“ im Dashboard. Dieselben Aktionen gibt es per Befehl (Abschnitt 9).
+
+- **Liste:** Alle Mitglieder des Servers, mit Suche.
+- **Rollen:** Rollen pro Mitglied geben und entziehen. Der Bot kann nur Rollen unterhalb seiner eigenen Rolle in der Discord-Hierarchie vergeben.
+- **Moderation:** Warnen, Timeout, Kick, Bann, Aufheben, jeweils mit Grund.
+  - Timeout-Dauer: 10 Minuten, 1 Stunde, 1 Tag oder 7 Tage.
+  - Kick und Bann verlangen eine Bestätigung.
+  - Warnen hat keine Wirkung in Discord. Die Warnung wird gespeichert und im Verlauf angezeigt.
+- **Verlauf:** Alle Maßnahmen gegen ein Mitglied (Warnungen, Timeouts, Kicks, Banns, Aufhebungen).
+- **Spitzname:** Ändern.
+- **Audit:** Jede Maßnahme und jede Rollenänderung landet im Audit-Log (Abschnitt 7).
 
 ### 6.5 Erkennung von Profiländerungen
 
@@ -99,10 +109,10 @@ Der Bot erkennt und protokolliert Änderungen an Avatar, Benutzername und Spitzn
 
 ## 7. Audit-Log
 
-- **Umfang:** Jede relevante Aktion des Bots und jede Änderung über das Dashboard wird protokolliert. Dazu gehören Musik, Tickets, Bank, Auto-Mod, Rollen und Einstellungen. Die Liste der Ereignistypen wird im Projekt geführt, sie ist noch offen.
+- **Umfang:** Jede relevante Aktion des Bots und jede Änderung über das Dashboard oder einen Slash-Command wird protokolliert (Quelle „Dashboard“ oder „Befehl“). Dazu gehören Musik, Tickets, Bank, Auto-Mod, Rollen, Mitglieder und Moderation, Nutzerdaten, Einstellungen und Log-Löschungen (ohne personenbezogene Details). Die Liste der Ereignistypen wird im Projekt geführt, sie ist noch offen.
 - **Filter:** Nach Server, Ereignistyp, Nutzer, Zeitraum und Ziel.
 - **Export:** Als CSV oder JSON, pro Server.
-- **Aufbewahrung:** Kein automatisches Löschen. Einträge bleiben, bis ein Admin sie im Dashboard von Hand löscht (Abschnitt 11).
+- **Aufbewahrung:** Kein automatisches Löschen. Einträge bleiben, bis ein Admin sie von Hand löscht (im Dashboard oder per Befehl) (Abschnitt 11).
 
 ## 8. Web-Dashboard
 
@@ -112,10 +122,13 @@ Der Bot erkennt und protokolliert Änderungen an Avatar, Benutzername und Spitzn
 | Musik | Aktueller Titel, Queue, Playlists, Live-Aktionen |
 | Tickets | Panels, Kategorien, Support-Gruppen, offene und geschlossene Tickets, Transkripte |
 | Casino und Bank | Einstellungen, Limits, Rangliste, Konten (Ansicht und Korrektur über Ledger-Buchung) |
-| Management | Auto-Rollen, Auto-Mod-Regeln, Strafen-Stufen, Benutzer bearbeiten |
+| Management | Auto-Rollen, Auto-Mod-Regeln, Strafen-Stufen |
+| Mitglieder | Liste aller Mitglieder mit Suche, Rollen pro Mitglied, Moderation (Warnen, Timeout, Kick, Bann, Aufheben), Verlauf der Maßnahmen (Abschnitt 6.4) |
 | Audit-Log | Filter, Export, manuelles Löschen je Typ, Zeitraum oder Nutzer |
 | Nutzerdaten | Bearbeitung der Löschwünsche aus der Ticket-Kategorie „Datenschutz“: Suche nach Nutzer, Export als JSON, Löschen, Bank-Ledger anonymisieren (Abschnitt 11) |
 | Einstellungen | Rolle „zd-c bot verwaltung“ pro Server (Zuweisung neu setzbar), Sprache, Speichergröße je Log-Typ |
+
+Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt 9). Die Seiten sind nur Aufrufer derselben Aktionen.
 
 **Live-Aktionen (entschieden, 2026-12-19):** Befehle aus dem Dashboard (z. B. Track überspringen, Ticket schließen, Einstellungen anwenden) gehen über die interne HTTP-API des Bots. Sie ist nur im Docker-Netz erreichbar und mit einem gemeinsamen Geheimnis (`BOT_INTERNAL_SECRET`) abgesichert. Die Antwort mit Erfolg oder Fehler kommt sofort zurück. Begründung in Abschnitt 12.
 
@@ -123,46 +136,64 @@ Der Bot erkennt und protokolliert Änderungen an Avatar, Benutzername und Spitzn
 
 **Zugang:** Das Dashboard ist nur über HTTPS erreichbar (Abschnitt 12). Der direkte Zugriff per `http://<ip>:<port>` wird nicht unterstützt; er dient nur dem Aufsetzen im internen Netz und erlaubt keinen Login.
 
-## 9. Konfiguration per Slash-Commands
+## 9. Aktionen über Dashboard und Slash-Commands
 
-**Entschieden (2026-12-19):** Alles, was der Benutzer im Dashboard einstellen kann, lässt sich zusätzlich per Slash-Command im Discord einstellen. Dashboard und Commands schreiben dieselben Einstellungen in dieselbe Datenbank. Änderungen sind sofort in beiden sichtbar. Das Dashboard bleibt der vollständige Weg. Die Commands decken die Einstellungen und mindestens die Alltagsaktionen ab.
+**Entschieden (2026-12-19):** Alles, was im Dashboard geht, geht immer auch per Slash-Command im Discord. Es gibt keine Dashboard-only-Funktionen. Die frühere Ausnahme „komplexe Bearbeitung bleibt Dashboard-only“ (lange Listen, Auswertungen, Nutzerdaten und Löschwünsche, Löschen von Logs) entfällt. Dazu gehören Einstellungen, Musik, Tickets, Bank- und Casino-Verwaltung, Mitglieder und Rollen, Moderation, Auto-Mod, Auto-Rollen, Audit-Log, Nutzerdaten und Log-Löschung. Dashboard und Befehle führen dieselbe Aktion aus und schreiben in dieselbe Datenbank. Änderungen sind sofort in beiden sichtbar.
 
-Vorschlag für die Gruppenstruktur (Befehlsnamen deutsch, englische Lokalisierung über Discord Command-Localization, Texte aus den Sprachdateien):
+**Gemeinsame Aktionsschicht:** Jede Funktion ist einmal als Aktion definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis (TECHNICAL.md, Abschnitt 5.2). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungen sind ein Teil dieser Schicht.
+
+**Aktions-Register:** Ein Register listet je Aktion ihre Dashboard-Route und ihren Slash-Command. Ein Test (geplant) schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
+
+**Befehlsstruktur (entschieden, 2026-12-19):** Befehlsgruppen je Bereich. Namen deutsch mit englischer Lokalisierung (Discord Command-Localization), Texte aus den Sprachdateien.
 
 | Befehl | Inhalt |
 |---|---|
-| `/einstellungen allgemein` | Sprache, Währung und Startguthaben, Verwaltungsrolle |
-| `/einstellungen musik` | Musikeinstellungen des Servers |
-| `/einstellungen tickets` | Kategorien, Panel senden, Support-Gruppen |
-| `/einstellungen casino` | Limits, Cooldowns |
-| `/einstellungen automod` | Auto-Mod-Regeln und Strafen-Stufen |
-| `/einstellungen autorollen` | Auto-Rollen-Regeln |
-| `/einstellungen logs` | Log-Kanäle, Ereignistypen an und aus |
-| `/einstellungen anzeigen` | Aktuelle Einstellungen anzeigen |
+| `/einstellungen` | Alle Einstellungen: `allgemein` (Sprache, Währung und Startguthaben, Verwaltungsrolle), `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs` (Log-Kanäle, Ereignistypen an und aus), `anzeigen` |
+| `/musik` | Wiedergabe, Queue, Playlists, Teilen |
+| `/ticket` | Ticket öffnen, Ticket bearbeiten (übernehmen, zuweisen, Priorität, Status, schließen), Panels und Support-Gruppen |
+| `/bank` | Konto, täglich, Überweisung, Rangliste, Korrektur per Ledger-Buchung (Verwaltung) |
+| `/casino` | Blackjack, Roulette |
+| `/mitglied` | `info`, `liste` (mit Suche), `rolle-geben`, `rolle-entfernen` |
+| `/mod` | `warn`, `timeout`, `kick`, `ban`, `aufheben`, `verlauf` |
+| `/automod` | Regeln und Strafen-Stufen anzeigen und ändern |
+| `/autorollen` | Auto-Rollen-Regeln anzeigen und ändern |
+| `/log` | `anzeigen` (mit Filter), `exportieren` (CSV oder JSON), `löschen` (mit Bestätigung) |
+| `/nutzerdaten` | `suchen`, `exportieren`, `löschen` (mit Bestätigung, nur Verwaltungsrolle) |
 
-**Rechte:** Konfigurationsbefehle nur für Mitglieder mit der Rolle „zd-c bot verwaltung“ und für den Server-Eigentümer. Die Prüfung erfolgt im Bot. Zusätzlich wird „Server verwalten“ als Standard-Berechtigung der Befehle gesetzt, damit Discord sie nur Verwaltern anzeigt. Diese Discord-Einstellung ist eine Sichtbarkeit, keine alleinige Prüfung.
+**Offen:** Die Modul-Einstellungen (`/einstellungen automod`, `/einstellungen autorollen`, `/einstellungen logs`) überschneiden sich mit `/automod`, `/autorollen` und `/log`. Vorschlag: Die Bereichsbefehle halten Regeln und Listen, `/einstellungen` die Schalter und Standardwerte. Die Entscheidung liegt beim Auftraggeber.
 
-**Audit:** Jede Änderung erzeugt einen Audit-Eintrag mit der Quelle „Befehl“ oder „Dashboard“ (Abschnitt 7).
+**Grenzen von Discord und Umgang damit (festgehalten):**
+- Befehle haben höchstens 2 Ebenen (Gruppe → Untergruppe → Befehl) und eine begrenzte Zahl an Optionen. Deshalb wenige Gruppen mit Untergruppen.
+- Antworten sind auf eine Nachrichtengröße begrenzt. Listen und Logs kommen als seitenweise Antwort mit Embed und Blättern-Buttons.
+- Exporte kommen als Dateianhang (CSV oder JSON), nur für Berechtigte und ephemeral, also nur kurz und nur für den Auslösenden sichtbar.
+- Lange Eingaben laufen über Modals.
+- Riskante Aktionen (Kick, Bann, Löschen) brauchen einen Bestätigungs-Button.
+- Discord begrenzt die Zahl der Top-Level-Befehle. Sie wird beim Ausbau im Blick behalten.
 
-**Nur im Dashboard:** Komplexe Bearbeitung bleibt dem Dashboard vorbehalten, etwa lange Listen, Auswertungen, Nutzerdaten und das Löschen von Logs.
+**Rechte:**
+- Verwaltungs- und Moderationsbefehle (`/einstellungen`, `/mitglied`, `/mod`, `/automod`, `/autorollen`, `/log`, `/nutzerdaten`, Bank-Korrekturen) nur für die Rolle „zd-c bot verwaltung“ und den Server-Eigentümer. Prüfung im Bot. Zusätzlich setzt der Bot `default_member_permissions` als Sichtbarkeitsvorgabe (Vorschlag: „Server verwalten“). Das ist keine alleinige Prüfung.
+- Normale Nutzerbefehle (Musik hören, Ticket öffnen, Bank, Casino) stehen allen Mitgliedern offen. Die Bearbeitung eines Tickets richtet sich nach der Support-Gruppe (Abschnitt 4).
+- Nutzerdaten-Löschung per Befehl verlangt zusätzlich einen Bestätigungsschritt und bleibt der Verwaltungsrolle vorbehalten.
+
+**Audit:** Jede Aktion schreibt einen Eintrag mit der Quelle „Befehl“ oder „Dashboard“ (Abschnitt 7).
 
 ## 10. Benutzer- und Rechtekonzept
 
 - **Dashboard-Zugang:** Anmeldung über Discord (OAuth2). Ein Benutzer sieht nur die Server, auf denen er die Rolle „zd-c bot verwaltung“ trägt. Der Server-Eigentümer hat immer Zugang. Die Rolle ist der Standardname; der Bot speichert pro Server ihre ID, sodass sie im Dashboard oder per Befehl `/einstellungen allgemein` neu zugewiesen werden kann. Der Bot legt die Rolle automatisch an, sobald er zu einem Server hinzugefügt wird (entschieden, 2026-12-19), falls sie nicht schon existiert. Dafür braucht er die Berechtigung „Rollen verwalten“.
 - **Rechte pro Modul:** Noch nicht festgelegt. Feinere Rechte (Lesen und Ändern je Modul) sind eine spätere Option und werden nicht umgesetzt, bis sie entschieden sind.
 - **Ticket-Rechte:** Über die Support-Gruppen (Abschnitt 4).
-- **Konfiguration per Befehl:** Nur für die Rolle „zd-c bot verwaltung“ und den Server-Eigentümer, geprüft im Bot (Abschnitt 9).
+- **Befehle für Verwaltung und Moderation:** Nur für die Rolle „zd-c bot verwaltung“ und den Server-Eigentümer, geprüft im Bot (Abschnitt 9). Normale Nutzerbefehle (Musik, Tickets, Bank, Casino) stehen allen Mitgliedern offen.
 - **Bot-Rechte auf dem Server:** Nur die Discord-Berechtigungen, die der Bot tatsächlich braucht. Die Liste steht in [TECHNICAL.md](TECHNICAL.md), Abschnitt 6.
 
 ## 11. Datenschutz und Rechtliches
 
 - **Personenbezug:** Das Audit-Log („für alles“) und die Ticket-Transkripte enthalten personenbezogene Daten (Discord-IDs, Nachrichteninhalte, Zeitpunkte).
-- **Aufbewahrung (entschieden, 2026-12-19):** Kein automatisches Löschen. Alle Logs, Transkripte und Ereignisse bleiben, bis ein Admin sie im Dashboard von Hand löscht, je Ereignistyp, Zeitraum oder Nutzer.
+- **Aufbewahrung (entschieden, 2026-12-19):** Kein automatisches Löschen. Alle Logs, Transkripte und Ereignisse bleiben, bis ein Admin sie von Hand löscht (im Dashboard oder per Befehl), je Ereignistyp, Zeitraum oder Nutzer.
   - Ohne Löschung wächst der Speicher. Das Dashboard zeigt die Größe je Log-Typ.
   - Der Betreiber des Bots ist selbst für den Datenschutz verantwortlich (Speicherung, Löschung, Information der Nutzer).
-- **Löschung:** Nur manuell durch einen Admin im Dashboard, je Ereignistyp, Zeitraum oder Nutzer.
+- **Löschung:** Nur manuell durch einen Admin, im Dashboard oder per Befehl (`/log löschen`, `/nutzerdaten löschen`), je Ereignistyp, Zeitraum oder Nutzer. Jede Löschung verlangt eine Bestätigung.
 - **Hinweis an Nutzer:** Der Server muss die Nutzer darüber informieren, dass protokolliert wird (z. B. über Regeln oder eine Datenschutz-Information). Der Bot kann einen Hinweis im Ticket-Panel und beim Beitritt zeigen.
-- **Löschwunsch (entschieden, 2026-12-19):** Der Nutzer öffnet ein Ticket in der festen Ticket-Kategorie „Datenschutz“. Diese Kategorie ist Standard und auf jedem Server vorhanden. Der Admin (Rolle „zd-c bot verwaltung“) bearbeitet das Ticket im Dashboard unter „Nutzerdaten“: Suche nach dem Nutzer, Export aller zu ihm gespeicherten Daten als JSON, Löschen. Beim Löschen werden persönliche Inhalte (Nachrichteninhalte, Transkripte, Namen, Avatare) entfernt oder durch „Gelöschter Nutzer“ ersetzt. Bank-Ledger-Einträge werden nicht gelöscht, sondern anonymisiert (Nutzer-ID durch ein Pseudonym), damit die Summen stimmen. Jede Löschung erzeugt einen Audit-Eintrag ohne personenbezogene Details.
+- **Löschwunsch (entschieden, 2026-12-19):** Der Nutzer öffnet ein Ticket in der festen Ticket-Kategorie „Datenschutz“. Diese Kategorie ist Standard und auf jedem Server vorhanden. Der Admin (Rolle „zd-c bot verwaltung“) bearbeitet das Ticket im Dashboard unter „Nutzerdaten“ oder per Befehl `/nutzerdaten`: Suche nach dem Nutzer, Export aller zu ihm gespeicherten Daten als JSON, Löschen. Beim Löschen werden persönliche Inhalte (Nachrichteninhalte, Transkripte, Namen, Avatare) entfernt oder durch „Gelöschter Nutzer“ ersetzt. Bank-Ledger-Einträge werden nicht gelöscht, sondern anonymisiert (Nutzer-ID durch ein Pseudonym), damit die Summen stimmen. Jede Löschung erzeugt einen Audit-Eintrag ohne personenbezogene Details.
 - **Musik:** Das YouTube-Risiko aus Abschnitt 3 gilt auch rechtlich. Der Betreiber trägt das Risiko.
 - **Glücksspiel:** Siehe Abschnitt 5. Virtuelle Währung ohne Echtgeld-Bezug.
 
@@ -170,7 +201,7 @@ Vorschlag für die Gruppenstruktur (Befehlsnamen deutsch, englische Lokalisierun
 
 ### Entschieden (2026-12-19)
 
-- **Mehrere Server:** alles pro `guild_id`, Einstellungen je Server im Dashboard.
+- **Mehrere Server:** alles pro `guild_id`, Einstellungen je Server im Dashboard und per Befehl.
 - **Musik „Share“:** beides. Playlist mit anderen Nutzern teilen (Share-Code/Link oder Freigabe an Nutzer/Server) und „Now Playing“-Karte im Kanal posten.
 - **Währung:** „ZD-Coins“, Startguthaben 50000 (Standardwert pro Server, im Dashboard änderbar).
 - **Sprache:** Deutsch und Englisch. Sprache pro Server einstellbar, pro Nutzer optional. Texte in Sprachdateien, nie im Code. Das Dashboard ist zweisprachig.
@@ -180,9 +211,9 @@ Vorschlag für die Gruppenstruktur (Befehlsnamen deutsch, englische Lokalisierun
 - **Frontend und ORM (auf Empfehlung, 2026-12-19):** React mit Vite und TypeScript, Fastify, Drizzle. Der Auftraggeber hat die Wahl der Technik freigegeben (TECHNICAL.md, Abschnitt 1).
 - **Musikquellen:** YouTube und Spotify. Spotify nur als Metadatenquelle, Wiedergabe über YouTube. Das YouTube-Risiko bleibt als Hinweis in Abschnitt 3.
 - **Dashboard-Live-Aktionen:** interne HTTP-API des Bots (`BOT_INTERNAL_SECRET`, nur im Docker-Netz). Begründung: direkte Antwort mit Erfolg oder Fehler, kein Umweg über die Datenbank, einfach zu testen. Live-Anzeigen per SSE oder WebSocket zum Browser. Verworfen: PostgreSQL LISTEN/NOTIFY, weil keine Antwort zurückkommt und Nachrichten bei einem Neustart des Bots verloren gehen.
-- **Aufbewahrung:** kein automatisches Löschen. Logs, Transkripte und Ereignisse werden nur von Hand im Dashboard gelöscht (je Typ, Zeitraum, Nutzer). Abschnitt 11.
+- **Aufbewahrung:** kein automatisches Löschen. Logs, Transkripte und Ereignisse werden nur von Hand gelöscht, im Dashboard oder per Befehl (je Typ, Zeitraum, Nutzer). Abschnitt 11.
 - **Redirect (entschieden, 2026-12-19):** Die Redirect-URL ist immer `<PUBLIC_URL>/auth/callback`, vom Benutzer im Developer Portal eingetragen. Sie wird nicht aus der Anfrage gebildet.
-- **Konfiguration per Slash-Commands (entschieden, 2026-12-19):** Alles, was im Dashboard einstellbar ist, auch per `/einstellungen` im Discord. Beide Wege schreiben in dieselbe Datenbank (Abschnitt 9).
+- **Dashboard-Parität per Slash-Commands (entschieden, 2026-12-19):** Alles, was im Dashboard geht, auch per Slash-Command im Discord. Ersetzt die frühere Ausnahme „komplexe Bearbeitung bleibt Dashboard-only“. Es gibt keine Dashboard-only-Funktionen mehr. Beide Wege führen dieselbe Aktion aus und schreiben in dieselbe Datenbank (Abschnitt 9).
 - **Rollen automatisch anlegen (entschieden, 2026-12-19):** Der Bot legt „zd-c bot verwaltung“ an, sobald er zu einem Server hinzugefügt wird (Abschnitt 10).
 
 ### Noch offen

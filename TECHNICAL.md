@@ -2,7 +2,7 @@
 
 Das *Wie*: Aufbau, Daten und Betrieb. Das *Was* steht in [CONCEPT.md](CONCEPT.md).
 
-Stand: Entwurf. Noch kein Code. Versionen und Plugins werden beim Aufsetzen geprüft und hier nicht festgeschrieben.
+Stand: Grundgerüst gebaut. Vorhanden sind das pnpm-Monorepo, Dockerfile und Compose-Stack mit vier Diensten, die Datenbank-Migrationen (`guilds`, `guild_settings`, `audit_log`), der Bot mit `/ping` und der automatisch angelegten Verwaltungsrolle, und ein Dashboard mit Health-Endpunkten und Platzhalterseite. Noch nicht gebaut sind Module, Dashboard-Anmeldung, Aktionsschicht (Abschnitt 5.2), Musik, Tickets, Casino, Bank und Auto-Mod. Versionen stehen in den `package.json`-Dateien und in `docker-compose.yml`; hier werden keine festgeschrieben. Die Lavalink-Plugins sind noch nicht eingetragen.
 
 ## 1. Stack
 
@@ -23,25 +23,44 @@ Stand: Entwurf. Noch kein Code. Versionen und Plugins werden beim Aufsetzen gepr
 
 ## 2. Repository-Struktur
 
-Monorepo mit pnpm-Workspaces. Geplanter Aufbau:
+Monorepo mit pnpm-Workspaces (`pnpm-workspace.yaml`: `apps/*`, `packages/*`). Paketnamen: `@zdc/bot`, `@zdc/dashboard`, `@zdc/shared`, `@zdc/db`. Die Angaben in `allowBuilds` erlauben das Build-Skript von esbuild. Aktueller Aufbau:
 
 ```
 zd-c-bot/
-├── docker-compose.yml, .env.example
+├── docker-compose.yml, Dockerfile, .dockerignore, .env.example
+├── lavalink/application.yml     # Lavalink-Konfiguration, in den Container gemountet
 ├── AGENTS.md, CLAUDE.md, CONCEPT.md, README.md, TECHNICAL.md
-├── pnpm-workspace.yaml, package.json, tsconfig.base.json
+├── pnpm-workspace.yaml, pnpm-lock.yaml, package.json, tsconfig.base.json
 ├── apps/
-│   ├── bot/                 # Discord-Prozess: Befehle, Ereignisse, Musik-Steuerung, Casino, Tickets, Auto-Mod
-│   └── dashboard/           # API (Fastify) und Weboberfläche (React/Vite)
+│   ├── bot/src/
+│   │   ├── index.ts             # Start: Migrationen, Discord-Client, Intents, Slash-Registrierung, Events
+│   │   ├── guild-setup.ts       # Server in `guilds` eintragen, Verwaltungsrolle anlegen oder verknüpfen
+│   │   ├── internal-api.ts      # Interne HTTP-API (Port 3001, nur Docker-Netz)
+│   │   └── commands/            # index.ts (Befehlsliste), ping.ts (/ping)
+│   └── dashboard/
+│       ├── src/
+│       │   ├── index.ts         # Fastify: /api/health, /api/bot/health, statische Auslieferung
+│       │   └── config.ts        # Umgebungsvariablen, Prüfung von PUBLIC_URL (https://)
+│       └── web/                 # React-Oberfläche (Vite), Platzhalterseite in web/src/main.tsx
+│                                # Build-Ausgabe: apps/dashboard/web-dist (nicht im Repo)
 └── packages/
-    ├── shared/              # Typen, Rechte-Definitionen, gemeinsame Validierung, Einstellungsschicht (Abschnitt 5.2)
-    └── db/                  # Schema, Migrationen, Datenbankzugriff
+    ├── shared/src/
+    │   ├── actions/              # (geplant) Aktionen und Aktions-Register, Abschnitt 5.2
+    │   ├── env.ts               # requireEnv, optionalEnv, databaseUrl (baut die URL aus POSTGRES_*)
+    │   └── constants.ts         # Name der Verwaltungsrolle, Schlüssel dashboard_role_id, Header der internen API
+    └── db/
+        ├── src/schema.ts        # Tabellendefinitionen (Drizzle)
+        ├── src/index.ts         # createDb, runMigrations (mit Advisory-Lock)
+        ├── drizzle/             # generierte SQL-Migrationen und Snapshots
+        └── drizzle.config.ts    # Konfiguration für drizzle-kit (pnpm db:generate)
 ```
+
+Die Aktionsschicht mit Aktions-Register (Abschnitt 5.2) und die übrigen Module in `packages/shared` fehlen noch.
 
 Regeln:
 
 - `apps/bot` und `apps/dashboard` greifen nicht direkt aufeinander zu, sondern über `packages/shared` (Typen) und `packages/db` (Daten).
-- Die Bank-Logik liegt in `apps/bot` und nur dort. Das Dashboard schreibt Bank-Änderungen ausschließlich über eine Ledger-Buchung (Abschnitt 4.3).
+- Die Bank-Ausführung liegt in `apps/bot` und nur dort. Die Bank-Aktion ist in `packages/shared` definiert (Name, Schema, Rechte, Audit). Das Dashboard löst Bank-Änderungen über die interne API aus und bucht ausschließlich über eine Ledger-Buchung (Abschnitte 4.4 und 5).
 
 ## 3. Deployment
 
@@ -51,21 +70,27 @@ Docker Compose mit vier Diensten:
 |---|---|---|
 | `bot` | Discord-Prozess (discord.js, Shoukaku) | keiner |
 | `dashboard` | API und Weboberfläche | `DASHBOARD_PORT` aus der `.env` (frei wählbar, Vorgabe siehe `.env.example`) |
-| `lavalink` | Audio-Server mit Plugins | keiner (nur internes Netz). Platzhalter für Port 2333 |
+| `lavalink` | Audio-Server (Image `ghcr.io/lavalink-devs/lavalink:4`), Plugins noch nicht eingetragen | keiner (nur internes Netz, Port 2333) |
 | `db` | PostgreSQL, immer Teil des Compose-Stacks | keiner |
 
 - **Netzwerk:** Ein internes Netz für alle vier Dienste. Nur `dashboard` veröffentlicht einen Port nach außen, und zwar `DASHBOARD_PORT`. Der Stack enthält keinen Reverse-Proxy.
 - **Datenbank:** PostgreSQL läuft immer als Container `db` im Compose-Stack. Eine externe Datenbank ist nicht vorgesehen. Die Verbindungs-URL setzt `docker-compose.yml` aus `POSTGRES_USER`, `POSTGRES_PASSWORD` und `POSTGRES_DB` selbst zusammen, der Benutzer trägt sie nicht ein.
-- **Volumes:** Ein Volume für PostgreSQL-Daten. Lavalink-Plugins liegen im Image oder in einem Volume (noch zu entscheiden).
+- **Images:** Ein gemeinsames `Dockerfile` (Basis `node:22-alpine`) mit den Zielen `bot` und `dashboard`. Der Build läuft mit `pnpm install --frozen-lockfile` und `pnpm -r build`. Das Laufzeit-Image enthält das gesamte Repo mit allen Abhängigkeiten (noch nicht gekürzt). Die Prozesse laufen als Benutzer `node`. Die Datenbank läuft mit `postgres:17-alpine`.
+- **Volumes:** `db-data` für PostgreSQL-Daten. `lavalink-plugins` für `/opt/Lavalink/plugins`. `lavalink/application.yml` wird schreibgeschützt eingebunden.
+- **Datenbank-URL:** Die Verbindung baut `databaseUrl()` aus `POSTGRES_USER`, `POSTGRES_PASSWORD` und `POSTGRES_DB` mit dem Host `POSTGRES_HOST` (Vorgabe `db`, von Compose für Bot und Dashboard gesetzt). Der Port ist fest 5432.
+- **Lavalink-Verbindung:** Compose setzt `LAVALINK_HOST=lavalink` und `LAVALINK_PORT=2333` für den Dienst `bot` fest. Die Werte aus `.env` gelten dort nicht.
 - **Konfiguration:** Ausschließlich über `.env` (Abschnitt 7). Die echte `.env` liegt nicht im Repo.
 - **Ports und Adresse (entschieden, 2026-12-19):** Keine Adresse steht im Code oder in der Konfiguration fest. Der Benutzer wählt den Port in `.env` (`DASHBOARD_PORT`). Das Dashboard ist nur über HTTPS erreichbar. Die Adresse trägt der Benutzer als `PUBLIC_URL` in der `.env` ein (Pflicht, muss mit `https://` beginnen, z. B. `https://bot.example.de`). Startet das Dashboard ohne gültige `PUBLIC_URL`, bricht es mit einer klaren Fehlermeldung im Log ab.
 - **Redirect-URL:** Immer `<PUBLIC_URL>/auth/callback`. Sie wird nicht aus dem Host-Header der Anfrage gebildet. Der Betreiber trägt sie im Developer Portal ein (README).
 - **Reverse-Proxy (Sache des Betreibers):** Das Dashboard stellt nur HTTP auf `DASHBOARD_PORT` bereit: kein TLS, keine Zertifikatsverwaltung, nichts Proxy-Bezogenes in `docker-compose.yml`. Der Betreiber greift den Port mit seinem eigenen Proxy mit Zertifikat ab (z. B. Nginx Proxy Manager in einem eigenen Docker), der `PUBLIC_URL` bedient. Dafür ist `TRUST_PROXY=true` die erwartete Einstellung (Vorgabe in `.env.example`). Erst dann wertet das Dashboard `X-Forwarded-Proto` und `X-Forwarded-Host` aus.
 - **Cookies:** Sitzungs-Cookies sind immer `Secure`, `HttpOnly` und `SameSite=Lax`.
 - **Kein direkter HTTP-Zugang:** Der Zugriff per `http://<ip>:<port>` wird nicht unterstützt. Er dient nur dem Aufsetzen im internen Netz und erlaubt keinen Login.
-- **Start:** Die Datenbank-Migrationen laufen vor dem Start von `bot` und `dashboard`. Der Befehl wird beim Aufsetzen festgelegt.
+- **Migrationen:** Kein eigener Migrationsdienst, es bleiben vier Dienste. Bot und Dashboard rufen beim Start `runMigrations()` aus `packages/db` auf. Die Funktion wartet bis zu 30 Sekunden auf die Datenbank und hält während der Migration einen Advisory-Lock (ID 7300001), damit nur ein Prozess gleichzeitig migriert. Die Migrationen liegen in `packages/db/drizzle/` und werden mit Drizzle erzeugt (`pnpm db:generate`).
+- **Start-Reihenfolge:** `bot` und `dashboard` warten per `depends_on` auf den gesunden Dienst `db`.
 
 ## 4. Datenmodell
+
+**Stand:** Umgesetzt sind bisher `guilds`, `guild_settings` und `audit_log` (Migration `0000_same_pet_avengers.sql`, Schema in `packages/db/src/schema.ts`). Alle weiteren Tabellen unten sind Zielbild und folgen mit ihren Modulen.
 
 Konventionen:
 
@@ -125,23 +150,31 @@ Regeln für das Ledger:
 
 - `audit_log(id, guild_id, created_at, actor_type[user|bot|dashboard|system], actor_id nullable, source[dashboard|command] nullable, event_type, target_type, target_id, payload jsonb)`
 
-`source` ist bei Einstellungsänderungen gesetzt: `dashboard` oder `command` (Slash-Command, Abschnitt 5.2). Bei anderen Einträgen bleibt es leer.
+`source` ist bei allen Aktionen gesetzt, die aus dem Dashboard oder per Slash-Command kommen: `dashboard` oder `command` (Abschnitt 5.2). Bei Einträgen ohne Aktion (z. B. Ereignisse des Bots) bleibt es leer.
 
-`payload` ist JSONB. Die Ereignistypen werden in einem Verzeichnis im Code geführt. Es gibt keine automatische Löschung; Einträge werden nur manuell im Dashboard gelöscht (CONCEPT.md, Abschnitt 11).
+`payload` ist JSONB. Die Ereignistypen werden in einem Verzeichnis im Code geführt. Es gibt keine automatische Löschung; Einträge werden nur manuell gelöscht, im Dashboard oder per Befehl `/log löschen` (CONCEPT.md, Abschnitt 11).
 
 ### 4.8 Dashboard-Zugang
 
 - Die ID der Rolle „zd-c bot verwaltung“ steht pro Server in `guild_settings` unter dem Schlüssel `dashboard_role_id` (Discord-ID als `text`). Der Name ist der Standard; geprüft wird über die ID.
 - Der Server-Eigentümer hat immer Zugang. Das ergibt sich aus den Discord-Daten und wird nicht gespeichert.
-- Der Bot legt die Rolle beim Beitritt an, falls sie fehlt (entschieden, 2026-12-19; braucht „Rollen verwalten“). Neu zuweisbar im Dashboard oder per Befehl `/einstellungen allgemein` (Abschnitt 5.2).
+- Der Bot legt die Rolle beim Beitritt an, falls sie fehlt (entschieden, 2026-12-19; braucht „Rollen verwalten“). Beim Start prüft er alle vorhandenen Server genauso (`guild-setup.ts`). Ist die gespeicherte ID noch auf dem Server vorhanden, passiert nichts. Fehlt sie, sucht der Bot eine Rolle mit dem Standardnamen und verknüpft sie, sonst legt er eine neue an. Die ID steht dann in `guild_settings`, Schlüssel `dashboard_role_id`, `updated_by` = `system`. Dazu ein Eintrag in `audit_log` mit `actor_type` = `system` und Ereignis `dashboard_role.created` bzw. `dashboard_role.linked`.
+- Neu zuweisbar im Dashboard oder per Befehl `/einstellungen allgemein` (Abschnitt 5.2). Beides ist noch nicht gebaut.
 - Die frühere Tabelle `dashboard_roles` entfällt. Feinere Rechte pro Modul sind eine spätere Option und noch nicht modelliert.
+
+### 4.9 Moderationsmaßnahmen (Vorschlag)
+
+- `moderation_actions(id, guild_id, target_user_id, actor_user_id, action[warn|timeout|kick|ban|unban], duration_seconds nullable, reason, source[dashboard|command], created_at)`
+
+Begründung: Eine Warnung wirkt nicht in Discord und braucht deshalb eine eigene Speicherung. Der Verlauf je Mitglied (CONCEPT.md, Abschnitt 6.4) liest diese Tabelle. `automod_actions` ist dafür nicht geeignet, weil dort eine Regel als Bezug vorgesehen ist (`rule_id` ohne „nullable“). Jede Maßnahme schreibt zusätzlich einen Eintrag in `audit_log`. Discord-IDs als `text`.
 
 ## 5. Kommunikation Bot und Dashboard
 
 Das Dashboard schickt Live-Aktionen (Track überspringen, Ticket schließen, Einstellungen anwenden) an den Bot-Prozess über die **interne HTTP-API des Bots**. Entschieden am 2026-12-19 (CONCEPT.md, Abschnitt 12).
 
-- Der Bot öffnet einen HTTP-Port nur im Docker-Netz. Der Port wird nicht veröffentlicht.
-- Jede Anfrage trägt das gemeinsame Geheimnis `BOT_INTERNAL_SECRET`.
+- Der Bot öffnet einen HTTP-Port nur im Docker-Netz. Der Port wird nicht veröffentlicht. Port 3001, Bindung an `0.0.0.0` im Container (`apps/bot/src/internal-api.ts`).
+- Jede Anfrage trägt das gemeinsame Geheimnis `BOT_INTERNAL_SECRET` im Header `x-internal-secret` (Konstante in `packages/shared`). Ohne oder mit falschem Wert antwortet der Bot mit 401.
+- Umgesetzt ist bisher nur `GET /health` (Antwort: `ok` und `discordReady`). Das Dashboard ruft es unter `/api/bot/health` ab; die Adresse kommt aus `BOT_INTERNAL_URL` (Vorgabe `http://bot:3001`). Antwortet der Bot nicht innerhalb von 3 Sekunden, meldet das Dashboard `bot_unreachable`.
 - Die Antwort kommt direkt zurück: Erfolg oder Fehler sind sofort sichtbar.
 - Begründung: kein Umweg über die Datenbank und einfach zu testen.
 
@@ -151,16 +184,17 @@ Das Dashboard schickt Live-Aktionen (Track überspringen, Ticket schließen, Ein
 
 Für Nachrichten an den Bot gilt: nur Aktionen, die über `packages/shared` definiert sind, und jeweils mit Prüfung der Rechte des angemeldeten Dashboard-Benutzers.
 
-### 5.2 Einstellungen über Dashboard und Slash-Commands (entschieden, 2026-12-19)
+### 5.2 Aktionen über Dashboard und Slash-Commands (entschieden, 2026-12-19)
 
-Alles, was im Dashboard einstellbar ist, ist auch per Slash-Command einstellbar (CONCEPT.md, Abschnitt 9). Beide Wege müssen identisch arbeiten.
+Jede Funktion ist eine Aktion. Jede Aktion ist im Dashboard und als Slash-Command verfügbar (CONCEPT.md, Abschnitt 9). Beide Wege müssen identisch arbeiten.
 
-- **Gemeinsame Einstellungsschicht in `packages/shared`:** Pro Modul ein Schema (Feldnamen, Typen, Grenzen, Standardwerte), validiert, von `apps/bot` und `apps/dashboard` genutzt. Dashboard-Formulare und Befehlsoptionen leiten sich aus demselben Schema ab. Geschrieben wird über eine gemeinsame Funktion, die `guild_settings` aktualisiert.
-- **Regel:** Jede Einstellung wird nur über die gemeinsame Einstellungsschicht geändert, nie getrennt in Bot und Dashboard (AGENTS.md, „Fallstricke“).
-- **Slash-Command-Struktur:** Ordner `apps/bot/src/commands/einstellungen/`, je Modul eine Untergruppe (`allgemein`, `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs`) plus `anzeigen`. Befehlsnamen deutsch mit englischer Lokalisierung (Discord Command-Localization), Texte aus den Sprachdateien.
-- **Rechte:** Die Prüfung im Bot lässt nur Mitglieder mit der gespeicherten Rollen-ID (`dashboard_role_id`) und den Server-Eigentümer zu. Zusätzlich setzt der Bot „Server verwalten“ als Standard-Berechtigung der Befehle (`default_member_permissions`). Das steuert nur die Sichtbarkeit in Discord.
-- **Audit:** Jede Änderung schreibt einen Eintrag in `audit_log` mit `source` = `command` oder `dashboard`.
-- **Nur Dashboard:** Lange Listen, Auswertungen, Nutzerdaten (Löschwünsche) und Löschen von Logs. Kein Befehl dafür.
+- **Aktionsschicht in `packages/shared`:** Jede Aktion wird einmal definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis. Das Eingabeschema ist validiert. Je Modul beschreibt es Feldnamen, Typen, Grenzen und Standardwerte; Dashboard-Formulare und Befehlsoptionen leiten sich daraus ab. Die Einstellungen sind Teil dieser Schicht. Ihre Schreibvorgänge laufen über eine gemeinsame Funktion, die `guild_settings` aktualisiert.
+- **Dünne Aufrufer:** Dashboard-Route und Slash-Command rufen dieselbe Aktion auf. Keine eigene Logik in einem der beiden Wege.
+- **Ausführung:** Aktionen mit Wirkung auf Discord (z. B. Kick, Rollen, Musik) laufen im Bot. Das Dashboard ruft sie über die interne API auf (Abschnitt 5), die Slash-Commands direkt. Bank-Buchungen laufen nur im Bot (Abschnitt 2).
+- **Aktions-Register (geplant):** Ein Register (Vorschlag: `packages/shared/src/actions/register.ts`) listet je Aktion die Dashboard-Route und den Slash-Command. Der Paritätstest (geplant) schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
+- **Audit:** Jede Aktion schreibt einen Eintrag in `audit_log` mit `source` = `command` oder `dashboard` (Abschnitt 4.7).
+- **Rechte:** Die Aktion prüft die Rechte, nicht die Oberfläche. Verwaltungsrolle über die gespeicherte ID (`dashboard_role_id`) oder Server-Eigentümer. `default_member_permissions` ist nur Sichtbarkeit. Nutzerdaten-Löschung per Befehl mit Bestätigungsschritt, nur Verwaltungsrolle (CONCEPT.md, Abschnitt 9).
+- **Listen, Logs, Exporte, Eingaben:** seitenweise Antwort mit Embed und Blättern-Buttons, Exporte als ephemerer Dateianhang, lange Eingaben über Modals, riskante Aktionen mit Bestätigungs-Button. Grenzen von Discord: CONCEPT.md, Abschnitt 9.
 
 ## 6. Discord-Intents und Berechtigungen
 
@@ -185,14 +219,16 @@ Die Liste wird beim Aufsetzen festgelegt und nur so weit vergeben, wie Funktione
 
 - Kanäle verwalten und Nachrichten senden (Tickets, Panels, Logs)
 - Rollen verwalten (Auto-Rollen, Support-Gruppen); die Rolle des Bots muss in der Rollenhierarchie über den verwalteten Rollen stehen
-- Mitglieder moderieren (Timeout, Kick, Ban)
+- Mitglieder moderieren (Timeout), Mitglieder rauswerfen (Kick), Mitglieder bannen (Ban). Kick und Ban sind eigene Discord-Berechtigungen und in „Mitglieder moderieren“ nicht enthalten. Warnen braucht keine Discord-Berechtigung, nur Speicherung.
 - Audit-Log anzeigen (Join/Leave-Audit, Ausführende)
 - Sprachkanäle verbinden und sprechen (Musik)
 
 ### 6.3 Slash-Commands
 
-- Registrierung global oder pro Server (Entwicklung: pro Server, damit Änderungen sofort sichtbar sind). Details in AGENTS.md, „Fallstricke“.
-- Konfigurationsbefehle `/einstellungen …` (Abschnitt 5.2) mit Rechteprüfung im Bot.
+- Registrierung: Ist `DEV_GUILD_ID` gesetzt, pro Server (sofort sichtbar), sonst global. Umgesetzt in `apps/bot/src/index.ts` bei `ClientReady`. Details in AGENTS.md, „Fallstricke“.
+- Bisher nur `/ping` (antwortet ephemeral mit „Pong.“). Neue Befehle in `apps/bot/src/commands/index.ts` eintragen.
+- Befehlsgruppen (entschieden, 2026-12-19, CONCEPT.md, Abschnitt 9): `/einstellungen`, `/musik`, `/ticket`, `/bank`, `/casino`, `/mitglied`, `/mod`, `/automod`, `/autorollen`, `/log`, `/nutzerdaten`. Je Gruppe ein Ordner unter `apps/bot/src/commands/`; die Befehle rufen nur die Aktionen auf (Abschnitt 5.2). Rechteprüfung im Bot. Noch nicht gebaut.
+- Discord begrenzt Befehle auf höchstens 2 Ebenen unter dem Befehlsnamen (Gruppe → Untergruppe → Befehl), die Zahl der Optionen, die Zahl der Top-Level-Befehle und die Größe einer Antwort. Umgang damit: CONCEPT.md, Abschnitt 9.
 
 ## 7. Umgebungsvariablen
 
@@ -200,15 +236,16 @@ Werte stehen nie im Repo. Vorlage: `.env.example` mit ausschließlich Platzhalte
 
 | Variable | Zweck |
 |---|---|
+| `DEV_GUILD_ID` | Optional. Server-ID für die Entwicklung: Befehle nur dort registrieren. Leer: global |
 | `DISCORD_TOKEN` | Bot-Token |
 | `CLIENT_ID` | Anwendungs-ID des Bots |
-| `CLIENT_SECRET` | OAuth2-Client-Secret für das Dashboard |
+| `CLIENT_SECRET` | OAuth2-Client-Secret für das Dashboard (noch nicht genutzt) |
 | `POSTGRES_USER` | Benutzer der Datenbank im Container `db` |
 | `POSTGRES_PASSWORD` | Passwort der Datenbank im Container `db` |
 | `POSTGRES_DB` | Name der Datenbank im Container `db` |
-| `LAVALINK_HOST` | Host des Lavalink-Servers (im Compose-Netz) |
-| `LAVALINK_PORT` | Port des Lavalink-Servers |
-| `LAVALINK_PASSWORD` | Passwort für Lavalink |
+| `LAVALINK_HOST` | Host des Lavalink-Servers. In `.env.example` vorhanden, für `bot` aber von Compose auf `lavalink` festgesetzt (Abschnitt 3) |
+| `LAVALINK_PORT` | Port des Lavalink-Servers. Wie `LAVALINK_HOST`, Compose setzt `2333` |
+| `LAVALINK_PASSWORD` | Passwort für Lavalink. Pflicht in Compose, wird an den Container `lavalink` übergeben |
 | `SPOTIFY_CLIENT_ID` | Für die Metadatenauflösung |
 | `SPOTIFY_CLIENT_SECRET` | Für die Metadatenauflösung |
 | `DASHBOARD_PORT` | Port, auf dem das Dashboard erreichbar ist (frei wählbar) |
@@ -219,10 +256,13 @@ Werte stehen nie im Repo. Vorlage: `.env.example` mit ausschließlich Platzhalte
 
 ## 8. Tests
 
+**Stand: Keine Tests vorhanden.** Die Prüfung besteht aus `pnpm build` und `pnpm typecheck`. Der Root-Befehl `pnpm test` läuft über alle Pakete, hat aber noch kein Testskript.
+
 **Geplant, nicht umgesetzt.**
 
 - Vorschlag: Vitest für Unit-Tests.
 - Integrationstests gegen eine PostgreSQL-Instanz (Wegwerf-Container).
+- Paritätstest (Aktions-Register): schlägt fehl, wenn eine Aktion keine Dashboard-Route oder keinen Slash-Command hat (Abschnitt 5.2).
 - Bank-Ledger-Tests: Saldo-Prüfung, Idempotenz bei doppeltem Schlüssel, Rollback bei Fehler mitten in der Transaktion, parallele Buchungen auf dasselbe Konto.
 - Zufallstests für Casino: Verteilung der Ergebnisse gegen die festgelegte Quote, nicht gegen eine Einzelrunde.
 - Geplante Testbefehle: siehe AGENTS.md, Abschnitt „Testen“.

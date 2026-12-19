@@ -35,3 +35,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Build-Ausgaben der einzelnen Pakete
+**/dist/
+**/web-dist/

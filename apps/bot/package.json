@@ -1,0 +1,17 @@
+{
+  "name": "@zdc/bot",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@zdc/db": "workspace:*",
+    "@zdc/shared": "workspace:*",
+    "discord.js": "^14.28.1",
+    "drizzle-orm": "^0.45.4"
+  }
+}
