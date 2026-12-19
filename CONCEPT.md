@@ -2,7 +2,7 @@
 
 Das *Was*: Funktionen, Abläufe und Entscheidungen. Das *Wie* steht in [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Anforderungen vom 2026-12-19. Umgesetzt ist bisher nur das Grundgerüst (Compose-Stack, Datenbank-Migrationen, Bot mit `/ping` und Verwaltungsrolle, Dashboard-Platzhalter; siehe TECHNICAL.md). Die Funktionen dieses Dokuments sind noch nicht implementiert. Alles, was als „Vorschlag“ markiert ist, ist nicht entschieden.
+Stand: Anforderungen vom 2026-12-19. Der Bot ist für alle Module gebaut (Status je Abschnitt: „Bot fertig, Dashboard offen“). Das Web-Dashboard ist noch nicht gebaut, bisher nur Platzhalter (was vorhanden ist: TECHNICAL.md, Abschnitte 2 und 8). Alles, was als „Vorschlag“ markiert ist, ist nicht entschieden.
 
 ## 1. Ziel
 
@@ -27,6 +27,8 @@ Diese Entscheidungen stammen vom Auftraggeber (Stand 2026-12-19). Er kann ihnen 
 
 ## 3. Musik
 
+Status: Bot fertig, Dashboard offen.
+
 | Funktion | Beschreibung |
 |---|---|
 | Wiedergabe | Abspielen per Suchbegriff oder Link (YouTube, Spotify-Link wird zu einer Suche aufgelöst). Play, Stop, Pause, Überspringen |
@@ -39,6 +41,8 @@ Risiko: YouTube-Wiedergabe durch Bots verstößt gegen die YouTube-Nutzungsbedin
 
 ## 4. Tickets
 
+Status: Bot fertig, Dashboard offen.
+
 - **Panels:** Ein Panel steht in einem Kanal und zeigt Schaltflächen je Ticket-Kategorie (z. B. Support, Bewerbung).
 - **Ticket erstellen:** Per Button öffnet der Bot einen privaten Kanal oder Thread für den Nutzer und die zuständige Support-Gruppe.
 - **Support-Gruppen:** Eine Gruppe ist eine Rolle, die einer Kategorie zugeordnet ist. Mitglieder dieser Rolle sehen die Tickets der Kategorie.
@@ -47,6 +51,8 @@ Risiko: YouTube-Wiedergabe durch Bots verstößt gegen die YouTube-Nutzungsbedin
 - **Rechte:** Wer ein Ticket sehen und bearbeiten darf, richtet sich nach der Support-Gruppe und den Rechten aus Abschnitt 10.
 
 ## 5. Casino und Bank
+
+Status: Bot fertig, Dashboard offen.
 
 **Wichtig:** Casino und Bank arbeiten ausschließlich mit virtueller Währung. Es gibt keinen Echtgeld-Einsatz, keine Auszahlung, keinen Tausch gegen echte Werte und keinen Kauf der Währung mit Echtgeld. Das ist eine Vorgabe aus dem deutschen Glücksspielrecht und gilt für jede Erweiterung.
 
@@ -72,11 +78,15 @@ Regeln für die Bank:
 
 ### 6.1 Auto-Rollen
 
+Status: Bot fertig, Dashboard offen.
+
 - Rollen bei Beitritt des Mitglieds.
 - Rollen bei Reaktion auf eine Nachricht (Reaktionsrollen).
 - Regeln pro Server, im Dashboard und per `/autorollen` verwaltbar.
 
 ### 6.2 Auto-Mod
+
+Status: Bot fertig, Dashboard offen.
 
 - Spam (Nachrichtenfrequenz, Wiederholungen)
 - Links (Erlaubt- und Sperrliste)
@@ -90,6 +100,8 @@ Regeln für die Bank:
 Beitritte, Austritte, Kicks und Bans werden protokolliert. Wer jemanden gekickt oder eine Rolle geändert hat, ergibt sich nur aus dem Discord-Audit-Log. Der Bot kann diese Angabe nur mit der Berechtigung „Audit-Log anzeigen“ lesen.
 
 ### 6.4 Mitglieder und Moderation
+
+Status: Bot fertig, Dashboard offen.
 
 Die Seite „Mitglieder“ im Dashboard. Dieselben Aktionen gibt es per Befehl (Abschnitt 9).
 
@@ -108,6 +120,8 @@ Die Seite „Mitglieder“ im Dashboard. Dieselben Aktionen gibt es per Befehl (
 Der Bot erkennt und protokolliert Änderungen an Avatar, Benutzername und Spitzname. Die Erkennung läuft über die Discord-Ereignisse für Mitglieder und Benutzer. Für das Ereignis für Benutzeränderungen kann zusätzlich der Presence-Intent nötig sein; das ist beim Aufsetzen zu prüfen.
 
 ## 7. Audit-Log
+
+Status: Bot fertig, Dashboard offen.
 
 - **Umfang:** Jede relevante Aktion des Bots und jede Änderung über das Dashboard oder einen Slash-Command wird protokolliert (Quelle „Dashboard“ oder „Befehl“). Dazu gehören Musik, Tickets, Bank, Auto-Mod, Rollen, Mitglieder und Moderation, Nutzerdaten, Einstellungen und Log-Löschungen (ohne personenbezogene Details). Die Liste der Ereignistypen wird im Projekt geführt, sie ist noch offen.
 - **Filter:** Nach Server, Ereignistyp, Nutzer, Zeitraum und Ziel.
@@ -142,7 +156,7 @@ Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt
 
 **Gemeinsame Aktionsschicht:** Jede Funktion ist einmal als Aktion definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis (TECHNICAL.md, Abschnitt 5.2). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungen sind ein Teil dieser Schicht.
 
-**Aktions-Register:** Ein Register listet je Aktion ihre Dashboard-Route und ihren Slash-Command. Ein Test (geplant) schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
+**Aktions-Register:** Ein Register listet je Aktion ihre Dashboard-Route und ihren Slash-Command. Ein Test schlägt fehl, wenn eine Aktion eines von beiden nicht hat (bisher wird nur der Slash-Command geprüft). Neue Funktionen ohne beide Wege gelten als nicht fertig.
 
 **Befehlsstruktur (entschieden, 2026-12-19):** Befehlsgruppen je Bereich. Namen deutsch mit englischer Lokalisierung (Discord Command-Localization), Texte aus den Sprachdateien.
 
@@ -160,8 +174,10 @@ Jede Seite zeigt Aktionen, die auch als Slash-Command verfügbar sind (Abschnitt
 | `/log` | `anzeigen` (mit Filter), `exportieren` (CSV oder JSON), `löschen` (mit Bestätigung) |
 | `/nutzerdaten` | `suchen`, `exportieren`, `löschen` (mit Bestätigung, nur Verwaltungsrolle) |
 
+Status Einstellungen (`/einstellungen`): Bot fertig, Dashboard offen.
+
 **Bedienung von `/einstellungen` (entschieden, 2026-12-19):** Der Befehl hat zwei gleichwertige Wege.
-1. **Direkt per Optionen:** `/einstellungen kategorie:<…> option:<…> [wert:<…>]`. `kategorie` ist eine feste Auswahl. `option` ist ein Autocomplete-Feld, das nur die Optionen der gewählten Kategorie anbietet. `wert` ist optional: Ohne `wert` zeigt der Bot den aktuellen Wert, mit `wert` setzt er ihn (Typ-Prüfung und Grenzen aus dem Schema, Auswahlwerte per Autocomplete, Ja/Nein als Boolean). Kategorie und Option sind Optionen und keine Unterbefehle, damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen (Autocomplete liefert höchstens 25 Vorschläge).
+1. **Direkt per Optionen:** `/einstellungen kategorie:<…> option:<…> [wert:<…>]`. `kategorie` ist eine feste Auswahl. `option` ist ein Autocomplete-Feld, das nur die Optionen der gewählten Kategorie anbietet. `wert` ist optional und eine Text-Option (STRING) mit Autocomplete (Ja/Nein, Zahlen, Kanal- oder Rollen-ID). Ohne `wert` zeigt der Bot den aktuellen Wert, mit `wert` setzt er ihn (Prüfung und Grenzen aus dem Schema). Es gibt keinen eigenen Typ pro Einstellung. Kategorie und Option sind Optionen und keine Unterbefehle, damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen (Autocomplete liefert höchstens 25 Vorschläge).
 2. **Als Embed mit Buttons:** `/einstellungen` ohne Angaben öffnet ein Panel (Embed) mit einer Kategorieauswahl (Select-Menü oder Buttons). Eine Kategorie zeigt ihre aktuellen Werte als Embed. Schalter (Ja/Nein) sind Buttons, Auswahlwerte (Sprache, Kanal, Rolle) Select-Menüs, Text und Zahlen öffnen ein Modal. Jede Änderung wird sofort gespeichert, das Embed aktualisiert sich. Die Antwort ist nur für den Aufrufer sichtbar (ephemeral). Nach kurzer Zeit ohne Bedienung werden die Buttons deaktiviert.
 
 Beide Wege rufen dieselbe Aktion der gemeinsamen Aktionsschicht auf, schreiben denselben Audit-Eintrag (Quelle „Befehl“) und prüfen dieselben Rechte (Verwaltungsrolle oder Server-Eigentümer, Prüfung im Bot). Das Dashboard ist ein dritter Weg auf dieselbe Aktion. Die Optionen je Kategorie kommen aus einem Schema in `packages/shared`, aus dem Dashboard-Formulare, Autocomplete und Embed-Panel erzeugt werden.
@@ -192,6 +208,8 @@ Beide Wege rufen dieselbe Aktion der gemeinsamen Aktionsschicht auf, schreiben d
 - **Bot-Rechte auf dem Server:** Nur die Discord-Berechtigungen, die der Bot tatsächlich braucht. Die Liste steht in [TECHNICAL.md](TECHNICAL.md), Abschnitt 6.
 
 ## 11. Datenschutz und Rechtliches
+
+Status Nutzerdaten (Löschwünsche): Bot fertig, Dashboard offen.
 
 - **Personenbezug:** Das Audit-Log („für alles“) und die Ticket-Transkripte enthalten personenbezogene Daten (Discord-IDs, Nachrichteninhalte, Zeitpunkte).
 - **Aufbewahrung (entschieden, 2026-12-19):** Kein automatisches Löschen. Alle Logs, Transkripte und Ereignisse bleiben, bis ein Admin sie von Hand löscht (im Dashboard oder per Befehl), je Ereignistyp, Zeitraum oder Nutzer.

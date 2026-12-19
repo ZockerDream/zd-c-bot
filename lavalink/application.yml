@@ -1,20 +1,58 @@
 # Lavalink-Konfiguration. Das Passwort kommt aus LAVALINK_SERVER_PASSWORD (docker-compose.yml).
+# Platzhalter wie ${SPOTIFY_CLIENT_ID:} werden aus den Umgebungsvariablen des Dienstes gefüllt (docker-compose.yml).
 server:
   port: 2333
   address: 0.0.0.0
 
+plugins:
+  youtube:
+    enabled: true
+    allowSearch: true
+    clients:
+      - MUSIC
+      - ANDROID_VR
+      - WEB
+      - WEBEMBEDDED
+    # Optional: Cipher-Server (yt-cipher), falls YouTube die Signatur-Entschlüsselung ändert. Dann hier ergänzen:
+    # remoteCipher:
+    #   url: "http://<cipher-server>:8001"
+    #   password: "<Passwort, z. B. YT_CIPHER_TOKEN>"
+    #   userAgent: "zd-c-bot"
+  lavasrc:
+    # Spotify liefert nur Metadaten. Abgespielt wird über die YouTube-Suche (ISRC zuerst, dann Titel).
+    providers:
+      - 'ytsearch:"%ISRC%"'
+      - "ytsearch:%QUERY%"
+    sources:
+      spotify: true
+      applemusic: false
+      deezer: false
+      yandexmusic: false
+      flowerytts: false
+      youtube: false
+    spotify:
+      clientId: "${SPOTIFY_CLIENT_ID:}"
+      clientSecret: "${SPOTIFY_CLIENT_SECRET:}"
+      countryCode: "DE"
+      playlistLoadLimit: 6
+      albumLoadLimit: 6
+
 lavalink:
+  plugins:
+    # Versionen aus den GitHub-Releases (youtube-source 1.18.2, LavaSrc 4.8.3, Stand 2026-12-19).
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+      snapshot: false
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+      snapshot: false
   server:
     sources:
-      youtube: false   # Das eingebaute YouTube wird durch ein Plugin ersetzt (Musik-Modul).
+      youtube: false   # Das eingebaute YouTube wird durch das Plugin ersetzt.
       bandcamp: true
       soundcloud: true
       twitch: true
       vimeo: true
       http: true
       local: false
-  # Plugins für YouTube und Spotify-Metadaten (z. B. youtube-source, LavaSrc) kommen im Musik-Modul.
-  # Plugin-Namen und Versionen beim Aufsetzen prüfen, nicht aus dem Gedächtnis eintragen.
 
 logging:
   level:

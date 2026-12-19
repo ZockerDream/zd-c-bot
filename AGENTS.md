@@ -9,7 +9,7 @@ Diese Datei gilt für jede KI, die an diesem Projekt weiterarbeitet (`CLAUDE.md`
 3. Die Punkte unter „Offene Punkte“ am Ende kennen, bevor du dort etwas änderst oder neu erfindest.
 4. Vor dem Abschluss einer Änderung: Tests laufen lassen (siehe „Testen“) und Doku mitpflegen. Ergebnisse ehrlich berichten, auch Fehlschläge und Nicht-Getestetes.
 
-Kurzbeschreibung: Eigenständiger Discord-Bot (Musik im Sprachkanal, Tickets, Minispiele mit virtueller Währung, Management, Audit-Log), verwaltbar über ein Web-Dashboard und Slash-Commands (Dashboard-Parität). Status: Grundgerüst steht (Monorepo, Compose-Stack, Datenbank-Migrationen, Bot mit `/ping` und Verwaltungsrolle, Dashboard-Platzhalter), Module folgen. Was im Code tatsächlich vorhanden ist, steht in TECHNICAL.md, Abschnitt 2 und 8.
+Kurzbeschreibung: Eigenständiger Discord-Bot (Musik im Sprachkanal, Tickets, Minispiele mit virtueller Währung, Management, Audit-Log), verwaltbar über ein Web-Dashboard und Slash-Commands (Dashboard-Parität). Status: Der Bot ist gebaut. Alle Module sind als Befehle und Aktionen vorhanden (Status „Bot fertig, Dashboard offen“): Einstellungen, Mitglieder/Moderation, Bank, Casino, Tickets, Auto-Mod, Auto-Rollen, Musik, Audit-Log, Nutzerdaten. Das Dashboard ist noch nicht gebaut (nur Platzhalter); es ist der nächste Schritt. Was im Code tatsächlich vorhanden ist, steht in TECHNICAL.md, Abschnitt 2 und 8.
 
 ## Arbeitsweise
 
@@ -54,26 +54,25 @@ Harte Randbedingungen. Sie gelten für jede Änderung:
 - **YouTube:** Wiedergabe durch Bots verstößt gegen die YouTube-Nutzungsbedingungen und kann jederzeit blockiert werden. Als Risiko behandeln. Alternativen: eigene Dateien, Radio-Streams.
 - **Spotify:** nicht streamen. Nur Metadaten auflösen und auf YouTube suchen.
 - **DSGVO:** Audit-Log und Ticket-Transkripte enthalten personenbezogene Daten. Keine automatische Löschung. Löschung nur manuell durch einen Admin, im Dashboard oder per Befehl mit Bestätigung. Löschwünsche über das Ticket der Kategorie „Datenschutz“ nach CONCEPT.md, Abschnitt 11 (Nachrichteninhalte entfernen, Ledger anonymisieren).
-- **Privilegierte Intents:** `GuildMembers` und `MessageContent` sind im Developer Portal zu aktivieren. Ohne sie fehlen Beitritte, Rollenänderungen und Nachrichteninhalte. Ab 100 Servern ist die Discord-Verifizierung nötig.
+- **Privilegierte Intents:** `GuildMembers` und `MessageContent` sind im Developer Portal zu aktivieren. Ohne sie fehlen Beitritte, Rollenänderungen und Nachrichteninhalte. Ab 100 Servern ist die Discord-Verifizierung nötig. Nicht privilegiert, aber für Reaktions-Rollen nötig: `GuildMessageReactions`. Alle Intents: TECHNICAL.md, Abschnitt 6.1.
 - **Profiländerungen:** Avatar- und Namensänderungen über `guildMemberUpdate` und `userUpdate`. Für `userUpdate` kann der Presence-Intent nötig sein. Beim Aufsetzen prüfen.
 - **Audit-Log des Servers:** Wer jemanden gekickt oder eine Rolle geändert hat, steht nur im Discord-Audit-Log. Der Bot braucht dafür „Audit-Log anzeigen“.
 - **Rate-Limits:** Discord begrenzt Anfragen pro Route und global. Massenaktionen (Rollen an viele Mitglieder, Massen-Löschen von Nachrichten, Auto-Mod-Löschungen) nur gedrosselt ausführen und 429-Antworten beachten.
 - **Discord-IDs:** als `text` oder `bigint` speichern, nie als JavaScript-`number`. Discord-Snowflakes überschreiten den sicheren Ganzzahlbereich.
 - **Slash-Command-Registrierung:** Globale Befehle brauchen bis zu einer Stunde bis zur Verbreitung. Ist `DEV_GUILD_ID` gesetzt, registriert der Bot die Befehle nur auf diesem Server (sofort sichtbar), sonst global (`apps/bot/src/index.ts`). Beim Entfernen eines Befehls prüfen, ob er noch registriert ist, auch auf dem Entwicklungsserver.
-- **Dashboard-Parität (2026-12-19):** Keine Funktion ist nur im Dashboard oder nur als Befehl verfügbar; es gibt keine Dashboard-only-Funktionen. Jede Funktion ist einmal als Aktion in `packages/shared` bzw. der Service-Schicht definiert (Name, Eingabeschema, Rechteprüfung, Audit-Eintrag, Ergebnis). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungsschicht ist Teil davon. Das Aktions-Register listet je Aktion beide Wege; der Paritätstest (geplant) schlägt fehl, wenn einer fehlt. Neue Funktionen ohne beide Wege gelten als nicht fertig (TECHNICAL.md, Abschnitt 5.2; CONCEPT.md, Abschnitt 9).
-- **`/einstellungen` nicht als Unterbefehle bauen:** Kategorie und Option sind Optionen (`kategorie`, `option`, `wert`), damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen. Die Optionen je Kategorie kommen aus dem Schema in `packages/shared`, nicht hart im Befehl. Beide Bedienwege (Optionen und Embed-Panel) nutzen dieselbe Aktion; neue Einstellungen werden nur im Schema ergänzt.
+- **Dashboard-Parität (2026-12-19):** Keine Funktion ist nur im Dashboard oder nur als Befehl verfügbar; es gibt keine Dashboard-only-Funktionen. Jede Funktion ist einmal als Aktion in `packages/shared` bzw. der Service-Schicht definiert (Name, Eingabeschema, Rechteprüfung, Audit-Eintrag, Ergebnis). Dashboard-Route und Slash-Command sind dünne Aufrufer derselben Aktion, nie getrennte Logik. Die Einstellungsschicht ist Teil davon. Das Aktions-Register listet je Aktion beide Wege; der Paritätstest schlägt fehl, wenn einer fehlt (bisher wird nur der Slash-Command geprüft, siehe „Testen“). Neue Funktionen ohne beide Wege gelten als nicht fertig (TECHNICAL.md, Abschnitt 5.2; CONCEPT.md, Abschnitt 9).
+- **`/einstellungen` nicht als Unterbefehle bauen:** Kategorie und Option sind Optionen (`kategorie`, `option`, `wert`), damit die Discord-Grenzen für Untergruppen und Auswahllisten nicht greifen. Die Optionen je Kategorie kommen aus dem Schema in `packages/shared`, nicht hart im Befehl. `wert` ist eine Text-Option (STRING) mit Autocomplete (Ja/Nein, Zahlen, Kanal- oder Rollen-ID), kein eigener Typ pro Einstellung. Beide Bedienwege (Optionen und Embed-Panel) nutzen dieselbe Aktion; neue Einstellungen werden nur im Schema ergänzt.
 - **Geheimnisse:** `DISCORD_TOKEN`, `CLIENT_SECRET`, `SESSION_SECRET`, `BOT_INTERNAL_SECRET`, `LAVALINK_PASSWORD` nie im Repo, nie in Logs.
 
 ## Testen
 
-**Stand: Keine Tests.** Vorhanden sind nur Build und Typprüfung. Vor dem Abschluss einer Änderung mindestens `pnpm build` und `pnpm typecheck` ausführen und Ergebnisse berichten.
+**Stand: 52 Tests (Vitest) vorhanden.** Sie liegen in `apps/bot/tests` und decken ab: Fundament, Bank-Ledger, Casino, Auto-Mod-Regeln, Warteschlange, Befehle (Discord-Grenzen, Parität Aktion zu Slash-Command), Sprachdateien (Schlüssel und Platzhalter in de und en gleich), Nutzerdaten und Log.
 
-Geplant, noch nicht eingerichtet:
-
-- Unit-Tests: Vitest (Vorschlag). Das Root-Skript `pnpm test` läuft bereits über alle Pakete mit `--if-present`, ist aber leer.
-- Paritätstest (Aktions-Register): schlägt fehl, wenn eine Aktion keine Dashboard-Route oder keinen Slash-Command hat.
-- Integrationstests gegen PostgreSQL, Wegwerf-Container.
-- Bank-Ledger-Tests (Saldo, Idempotenz, Rollback, parallele Buchungen) sind als Schwerpunkt vorgesehen.
+- Befehl: `pnpm --filter @zdc/bot test`. Die Tests laufen gegen eine Wegwerf-PostgreSQL über `TEST_DATABASE_URL` (Vorgabe `postgres://test:test@localhost:55432/test`). Start z. B.: `docker run -d --name zdc-test-pg -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test -p 55432:5432 postgres:17`.
+- Der Paritätstest (Aktions-Register) prüft bisher nur, dass jede Aktion einen Slash-Command hat. Die Dashboard-Seite kommt mit dem Dashboard.
+- Vor dem Abschluss einer Änderung: `pnpm build`, `pnpm typecheck` und die Tests ausführen und Ergebnisse berichten.
+- Nicht live getestet (braucht eine Discord-Verbindung): echter Login, Rollenanlage, Befehlsregistrierung, Sprachkanal und Wiedergabe, Tickets, Auto-Mod und Reaktions-Rollen im Server, Buttons und Menüs. Grund: Im Developer Portal fehlen noch die Intents Server Members und Message Content („Used disallowed intents“).
+- Offline geprüft: Typprüfung, Build, Tests, Docker-Images, Lavalink lädt beide Plugins, Suche (`ytsearch`) und Spotify-Metadaten (`spsearch`) liefern Treffer.
 
 ## Befehle
 
@@ -124,4 +123,11 @@ Wünsche des Auftraggebers vom 2026-12-19:
 
 ## Offene Punkte
 
-- Keine.
+Für den Auftraggeber:
+
+1. Intents **Server Members** und **Message Content** im Developer Portal aktivieren.
+2. `DEV_GUILD_ID` (Server-ID) für sofort sichtbare Befehle eintragen.
+3. `CLIENT_SECRET` und `PUBLIC_URL` (https) für das Dashboard eintragen.
+4. Sollen Moderations-Befehle für alle sichtbar bleiben (Rechte werden im Bot geprüft) oder per `default_member_permissions` auf „Server verwalten“ eingeschränkt werden?
+5. Adresse des yt-cipher-Servers für `YT_CIPHER_TOKEN` (falls genutzt).
+6. YouTube-Wiedergabe kann von YouTube blockiert werden. Das Risiko bleibt.

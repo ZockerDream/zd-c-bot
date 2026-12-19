@@ -2,7 +2,7 @@
 
 Das *Wie*: Aufbau, Daten und Betrieb. Das *Was* steht in [CONCEPT.md](CONCEPT.md).
 
-Stand: Grundgerüst gebaut. Vorhanden sind das pnpm-Monorepo, Dockerfile und Compose-Stack mit vier Diensten, die Datenbank-Migrationen (`guilds`, `guild_settings`, `audit_log`), der Bot mit `/ping` und der automatisch angelegten Verwaltungsrolle, und ein Dashboard mit Health-Endpunkten und Platzhalterseite. Noch nicht gebaut sind Module, Dashboard-Anmeldung, Aktionsschicht (Abschnitt 5.2), Musik, Tickets, Casino, Bank und Auto-Mod. Versionen stehen in den `package.json`-Dateien und in `docker-compose.yml`; hier werden keine festgeschrieben. Die Lavalink-Plugins sind noch nicht eingetragen.
+Stand: Der Bot ist für alle Module gebaut (Status „Bot fertig, Dashboard offen“): Einstellungen, Mitglieder und Moderation, Bank, Casino, Tickets, Auto-Mod, Auto-Rollen, Musik, Audit-Log, Nutzerdaten. Vorhanden sind außerdem das pnpm-Monorepo, Dockerfile und Compose-Stack mit vier Diensten, die Datenbank-Migrationen 0000 und 0001, die automatische Anlage der Verwaltungsrolle und ein Dashboard mit Health-Endpunkten und Platzhalterseite. Noch nicht gebaut ist das Dashboard (Anmeldung, Seiten, Live-Aktionen). Versionen stehen in den `package.json`-Dateien und in `docker-compose.yml`; hier werden nur die Lavalink-Plugins festgeschrieben (Abschnitt 3). Was nicht live getestet ist, steht in Abschnitt 8.
 
 ## 1. Stack
 
@@ -11,7 +11,7 @@ Stand: Grundgerüst gebaut. Vorhanden sind das pnpm-Monorepo, Dockerfile und Com
 | Laufzeit | Node.js, aktuelle LTS | Festgelegt. Nicht Bun, wegen Voice |
 | Sprache | TypeScript | Festgelegt |
 | Discord | discord.js v14 | Festgelegt. Nur Slash-Commands |
-| Musik | Lavalink (separater Prozess) mit Shoukaku als Client | Festgelegt. Spotify nur als Metadatenquelle, Suche auf YouTube. Lavalink-Plugins (z. B. LavaSrc für Spotify-Metadaten, ein eigenes Quellen-Plugin für YouTube) beim Aufsetzen prüfen |
+| Musik | Lavalink 4 (separater Prozess) mit Shoukaku 4 als Client | Festgelegt. Spotify nur als Metadatenquelle, Suche auf YouTube. Plugins: Abschnitt 3 |
 | Datenbank | PostgreSQL | Festgelegt. Siehe CONCEPT.md, Abschnitt 2 |
 | ORM / Schema-Werkzeug | Drizzle | Auf Empfehlung festgelegt. Der Auftraggeber hat die Wahl der Technik freigegeben |
 | API des Dashboards | Fastify | Auf Empfehlung festgelegt |
@@ -36,7 +36,12 @@ zd-c-bot/
 │   │   ├── index.ts             # Start: Migrationen, Discord-Client, Intents, Slash-Registrierung, Events
 │   │   ├── guild-setup.ts       # Server in `guilds` eintragen, Verwaltungsrolle anlegen oder verknüpfen
 │   │   ├── internal-api.ts      # Interne HTTP-API (Port 3001, nur Docker-Netz)
-│   │   └── commands/            # index.ts (Befehlsliste), ping.ts (/ping)
+│   │   ├── actions/             # Aktionen, Register in actions/index.ts (Abschnitt 5.2)
+│   │   ├── commands/            # Slash-Befehle, dünne Aufrufer der Aktionen
+│   │   ├── core/                # ctx, action, audit, rights, discord, pending, settings-store
+│   │   ├── events/              # members, automod (inkl. Auto-Rollen)
+│   │   ├── bank/                # ledger, games, casino
+│   │   └── music/               # queue, service (Shoukaku)
 │   └── dashboard/
 │       ├── src/
 │       │   ├── index.ts         # Fastify: /api/health, /api/bot/health, statische Auslieferung
@@ -45,17 +50,18 @@ zd-c-bot/
 │                                # Build-Ausgabe: apps/dashboard/web-dist (nicht im Repo)
 └── packages/
     ├── shared/src/
-    │   ├── actions/              # (geplant) Aktionen und Aktions-Register, Abschnitt 5.2
+    │   ├── settings.ts          # Einstellungsschema je Kategorie
+    │   ├── i18n/                # Sprachdateien de und en, je Modul eine Datei
     │   ├── env.ts               # requireEnv, optionalEnv, databaseUrl (baut die URL aus POSTGRES_*)
     │   └── constants.ts         # Name der Verwaltungsrolle, Schlüssel dashboard_role_id, Header der internen API
     └── db/
         ├── src/schema.ts        # Tabellendefinitionen (Drizzle)
         ├── src/index.ts         # createDb, runMigrations (mit Advisory-Lock)
-        ├── drizzle/             # generierte SQL-Migrationen und Snapshots
+        ├── drizzle/             # generierte SQL-Migrationen (0000, 0001) und Snapshots
         └── drizzle.config.ts    # Konfiguration für drizzle-kit (pnpm db:generate)
 ```
 
-Die Aktionsschicht mit Aktions-Register (Abschnitt 5.2) und die übrigen Module in `packages/shared` fehlen noch.
+Abweichung zu Abschnitt 5.2: Die Aktionen liegen umgesetzt in `apps/bot/src/actions/`, nicht in `packages/shared`. Das Dashboard fehlt noch.
 
 Regeln:
 
@@ -70,7 +76,7 @@ Docker Compose mit vier Diensten:
 |---|---|---|
 | `bot` | Discord-Prozess (discord.js, Shoukaku) | keiner |
 | `dashboard` | API und Weboberfläche | `DASHBOARD_PORT` aus der `.env` (frei wählbar, Vorgabe siehe `.env.example`) |
-| `lavalink` | Audio-Server (Image `ghcr.io/lavalink-devs/lavalink:4`), Plugins noch nicht eingetragen | keiner (nur internes Netz, Port 2333) |
+| `lavalink` | Audio-Server (Image `ghcr.io/lavalink-devs/lavalink:4`, Plugins siehe unten) | keiner (nur internes Netz, Port 2333) |
 | `db` | PostgreSQL, immer Teil des Compose-Stacks | keiner |
 
 - **Netzwerk:** Ein internes Netz für alle vier Dienste. Nur `dashboard` veröffentlicht einen Port nach außen, und zwar `DASHBOARD_PORT`. Der Stack enthält keinen Reverse-Proxy.
@@ -87,6 +93,7 @@ Docker Compose mit vier Diensten:
 - **Kein direkter HTTP-Zugang:** Der Zugriff per `http://<ip>:<port>` wird nicht unterstützt. Er dient nur dem Aufsetzen im internen Netz und erlaubt keinen Login.
 - **Migrationen:** Kein eigener Migrationsdienst, es bleiben vier Dienste. Bot und Dashboard rufen beim Start `runMigrations()` aus `packages/db` auf. Die Funktion wartet bis zu 30 Sekunden auf die Datenbank und hält während der Migration einen Advisory-Lock (ID 7300001), damit nur ein Prozess gleichzeitig migriert. Die Migrationen liegen in `packages/db/drizzle/` und werden mit Drizzle erzeugt (`pnpm db:generate`).
 - **Start-Reihenfolge:** `bot` und `dashboard` warten per `depends_on` auf den gesunden Dienst `db`.
+- **Lavalink-Plugins** (Stand 2026-12-19, `lavalink/application.yml`): `youtube-source` 1.18.2 und `LavaSrc` 4.8.3. LavaSrc liefert die Spotify-Metadaten; der Zugang läuft über `SPOTIFY_CLIENT_ID` und `SPOTIFY_CLIENT_SECRET`, die Compose an Lavalink weitergibt. Optionaler yt-cipher-Server: Block `remoteCipher` in `lavalink/application.yml` (auskommentiert, braucht eine URL).
 
 ## 4. Datenmodell
 
@@ -160,7 +167,7 @@ Regeln für das Ledger:
 - Die ID der Rolle „zd-c bot verwaltung“ steht pro Server in `guild_settings` unter dem Schlüssel `dashboard_role_id` (Discord-ID als `text`). Der Name ist der Standard; geprüft wird über die ID.
 - Der Server-Eigentümer hat immer Zugang. Das ergibt sich aus den Discord-Daten und wird nicht gespeichert.
 - Der Bot legt die Rolle beim Beitritt an, falls sie fehlt (entschieden, 2026-12-19; braucht „Rollen verwalten“). Beim Start prüft er alle vorhandenen Server genauso (`guild-setup.ts`). Ist die gespeicherte ID noch auf dem Server vorhanden, passiert nichts. Fehlt sie, sucht der Bot eine Rolle mit dem Standardnamen und verknüpft sie, sonst legt er eine neue an. Die ID steht dann in `guild_settings`, Schlüssel `dashboard_role_id`, `updated_by` = `system`. Dazu ein Eintrag in `audit_log` mit `actor_type` = `system` und Ereignis `dashboard_role.created` bzw. `dashboard_role.linked`.
-- Neu zuweisbar im Dashboard oder per Befehl `/einstellungen kategorie:allgemein option:Verwaltungsrolle` (Abschnitt 5.2). Beides ist noch nicht gebaut.
+- Neu zuweisbar im Dashboard oder per Befehl `/einstellungen kategorie:allgemein option:Verwaltungsrolle` (Abschnitt 5.2). Der Befehl ist gebaut (Option `verwaltungsrolle`), das Dashboard noch nicht.
 - Die frühere Tabelle `dashboard_roles` entfällt. Feinere Rechte pro Modul sind eine spätere Option und noch nicht modelliert.
 
 ### 4.9 Moderationsmaßnahmen (Vorschlag)
@@ -190,10 +197,10 @@ Für Nachrichten an den Bot gilt: nur Aktionen, die über `packages/shared` defi
 Jede Funktion ist eine Aktion. Jede Aktion ist im Dashboard und als Slash-Command verfügbar (CONCEPT.md, Abschnitt 9). Beide Wege müssen identisch arbeiten.
 
 - **Aktionsschicht in `packages/shared`:** Jede Aktion wird einmal definiert: Name, Eingabeschema, Rechteprüfung, Audit-Eintrag und Ergebnis. Das Eingabeschema ist validiert. Je Modul beschreibt es Feldnamen, Typen, Grenzen und Standardwerte; Dashboard-Formulare und Befehlsoptionen leiten sich daraus ab. Die Einstellungen sind Teil dieser Schicht. Ihre Schreibvorgänge laufen über eine gemeinsame Funktion, die `guild_settings` aktualisiert. Das Schema der Einstellungen je Kategorie liegt in `packages/shared`; daraus werden Dashboard-Formulare, Autocomplete und das Embed-Panel erzeugt. Kategorien (einheitlich überall): `allgemein`, `sprache`, `musik`, `tickets`, `casino`, `automod`, `autorollen`, `logs`.
-- **Bedienwege `/einstellungen` (entschieden, 2026-12-19):** Zwei gleichwertige Aufrufer derselben Aktion. (1) Direkt: `kategorie` (feste Auswahl), `option` (Autocomplete, nur Optionen der Kategorie, höchstens 25 Vorschläge), `wert` (optional; ohne `wert` Anzeige des aktuellen Werts, mit `wert` Setzen mit Typ-Prüfung und Grenzen aus dem Schema; Ja/Nein als Boolean). (2) Ohne Angaben: Embed-Panel mit Kategorieauswahl (Select-Menü oder Buttons). Schalter als Buttons, Auswahlwerte als Select-Menüs, Text und Zahlen per Modal. Jede Änderung sofort speichern und das Embed aktualisieren. Antwort ephemeral. Ein Inaktivitäts-Timeout deaktiviert die Buttons. Beide Wege schreiben den Audit-Eintrag mit `source` = `command` und prüfen die Rechte im Bot.
+- **Bedienwege `/einstellungen` (entschieden, 2026-12-19):** Zwei gleichwertige Aufrufer derselben Aktion. (1) Direkt: `kategorie` (feste Auswahl), `option` (Autocomplete, nur Optionen der Kategorie, höchstens 25 Vorschläge), `wert` (optional; ohne `wert` Anzeige des aktuellen Werts, `wert` ist eine Text-Option (STRING) mit Autocomplete (Ja/Nein, Zahlen, Kanal- oder Rollen-ID), kein eigener Typ pro Einstellung; mit `wert` setzen mit Prüfung und Grenzen aus dem Schema). (2) Ohne Angaben: Embed-Panel mit Kategorieauswahl (Select-Menü oder Buttons). Schalter als Buttons, Auswahlwerte als Select-Menüs, Text und Zahlen per Modal. Jede Änderung sofort speichern und das Embed aktualisieren. Antwort ephemeral. Ein Inaktivitäts-Timeout deaktiviert die Buttons. Beide Wege schreiben den Audit-Eintrag mit `source` = `command` und prüfen die Rechte im Bot.
 - **Dünne Aufrufer:** Dashboard-Route und Slash-Command rufen dieselbe Aktion auf. Keine eigene Logik in einem der beiden Wege.
 - **Ausführung:** Aktionen mit Wirkung auf Discord (z. B. Kick, Rollen, Musik) laufen im Bot. Das Dashboard ruft sie über die interne API auf (Abschnitt 5), die Slash-Commands direkt. Bank-Buchungen laufen nur im Bot (Abschnitt 2).
-- **Aktions-Register (geplant):** Ein Register (Vorschlag: `packages/shared/src/actions/register.ts`) listet je Aktion die Dashboard-Route und den Slash-Command. Der Paritätstest (geplant) schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
+- **Aktions-Register (umgesetzt in `apps/bot/src/actions/index.ts`):** Jede Aktion nennt ihren Slash-Command und hat den Status „Dashboard offen“. Der Paritätstest prüft bisher nur den Slash-Command; die Dashboard-Route folgt mit dem Dashboard. Der Test schlägt fehl, wenn eine Aktion eines von beiden nicht hat. Neue Funktionen ohne beide Wege gelten als nicht fertig.
 - **Audit:** Jede Aktion schreibt einen Eintrag in `audit_log` mit `source` = `command` oder `dashboard` (Abschnitt 4.7).
 - **Rechte:** Die Aktion prüft die Rechte, nicht die Oberfläche. Verwaltungsrolle über die gespeicherte ID (`dashboard_role_id`) oder Server-Eigentümer. `default_member_permissions` ist nur Sichtbarkeit. Nutzerdaten-Löschung per Befehl mit Bestätigungsschritt, nur Verwaltungsrolle (CONCEPT.md, Abschnitt 9).
 - **Listen, Logs, Exporte, Eingaben:** seitenweise Antwort mit Embed und Blättern-Buttons, Exporte als ephemerer Dateianhang, lange Eingaben über Modals, riskante Aktionen mit Bestätigungs-Button. Grenzen von Discord: CONCEPT.md, Abschnitt 9.
@@ -210,8 +217,9 @@ Jede Funktion ist eine Aktion. Jede Aktion ist im Dashboard und als Slash-Comman
 | GuildMembers | ja | Beitritt, Austritt, Rollen, Auto-Rollen, Profiländerungen |
 | MessageContent | ja | Auto-Mod (Wortfilter, Links), Transkripte |
 | GuildModeration | nein | Bans, Timeouts |
+| GuildMessageReactions | nein | Reaktions-Rollen |
 
-Privilegierte Intents werden im Developer Portal aktiviert. Ab 100 Servern braucht der Bot die Discord-Verifizierung.
+Privilegierte Intents werden im Developer Portal aktiviert. Ab 100 Servern braucht der Bot die Discord-Verifizierung. Partials im Client: Message, Reaction, User, GuildMember, Channel.
 
 **Profiländerungen:** Avatar- und Namensänderungen kommen über `guildMemberUpdate` und `userUpdate`. Für `userUpdate` kann zusätzlich der Presence-Intent nötig sein. **Prüfen** beim Aufsetzen.
 
@@ -228,8 +236,21 @@ Die Liste wird beim Aufsetzen festgelegt und nur so weit vergeben, wie Funktione
 ### 6.3 Slash-Commands
 
 - Registrierung: Ist `DEV_GUILD_ID` gesetzt, pro Server (sofort sichtbar), sonst global. Umgesetzt in `apps/bot/src/index.ts` bei `ClientReady`. Details in AGENTS.md, „Fallstricke“.
-- Bisher nur `/ping` (antwortet ephemeral mit „Pong.“). Neue Befehle in `apps/bot/src/commands/index.ts` eintragen.
-- Befehlsgruppen (entschieden, 2026-12-19, CONCEPT.md, Abschnitt 9): `/einstellungen`, `/musik`, `/ticket`, `/bank`, `/casino`, `/mitglied`, `/mod`, `/automod`, `/autorollen`, `/log`, `/nutzerdaten`. Je Gruppe ein Ordner unter `apps/bot/src/commands/`; die Befehle rufen nur die Aktionen auf (Abschnitt 5.2). Rechteprüfung im Bot. Noch nicht gebaut.
+- Umgesetzt im Bot (Status „Bot fertig, Dashboard offen“). Befehlsnamen wie im Code:
+  - `/ping` (antwortet ephemeral mit „Pong.“)
+  - `/einstellungen` (flach, Optionen `kategorie`, `option`, `wert`)
+  - `/musik`: abspielen, stopp, pause, ueberspringen, lautstaerke, warteschlange, mischen, wiederholen, entfernen, teilen, playlist-speichern, playlists, playlist-laden, playlist-loeschen, playlist-teilen, playlist-import
+  - `/ticket`: oeffnen, schliessen, uebernehmen, prioritaet, hinzufuegen, liste, panel, kategorie-anlegen, kategorie-entfernen, kategorien
+  - `/bank`: konto, taeglich, ueberweisung, rangliste, korrektur
+  - `/casino`: blackjack, roulette
+  - `/mitglied`: info, liste, rolle-geben, rolle-entfernen, spitzname
+  - `/mod`: warn, timeout, kick, ban, aufheben, verlauf
+  - `/automod`: anzeigen, regel, liste, stufe, stufe-entfernen
+  - `/autorollen`: hinzufuegen, entfernen, liste
+  - `/log`: anzeigen, exportieren, loeschen
+  - `/nutzerdaten`: suchen, exportieren, loeschen
+- Neue Befehle in `apps/bot/src/commands/` anlegen und in `apps/bot/src/commands/index.ts` eintragen.
+- Befehlsgruppen (entschieden, 2026-12-19, CONCEPT.md, Abschnitt 9): `/einstellungen`, `/musik`, `/ticket`, `/bank`, `/casino`, `/mitglied`, `/mod`, `/automod`, `/autorollen`, `/log`, `/nutzerdaten`. Je Gruppe ein Ordner unter `apps/bot/src/commands/`; die Befehle rufen nur die Aktionen auf (Abschnitt 5.2). Rechteprüfung im Bot. Im Bot umgesetzt, Dashboard offen.
 - `/einstellungen` ist ein flacher Befehl ohne Unterbefehle: Kategorie und Option sind Optionen (`kategorie`, `option`, `wert`), keine Untergruppen. Damit greifen die Discord-Grenzen für Untergruppen und Auswahllisten nicht. Der Befehl ohne Angaben öffnet das Embed-Panel (Abschnitt 5.2). Auswahl und Autocomplete kommen aus dem Einstellungsschema in `packages/shared`.
 - Discord begrenzt Befehle auf höchstens 2 Ebenen unter dem Befehlsnamen (Gruppe → Untergruppe → Befehl), die Zahl der Optionen, die Zahl der Top-Level-Befehle und die Größe einer Antwort. Umgang damit: CONCEPT.md, Abschnitt 9.
 
@@ -259,13 +280,12 @@ Werte stehen nie im Repo. Vorlage: `.env.example` mit ausschließlich Platzhalte
 
 ## 8. Tests
 
-**Stand: Keine Tests vorhanden.** Die Prüfung besteht aus `pnpm build` und `pnpm typecheck`. Der Root-Befehl `pnpm test` läuft über alle Pakete, hat aber noch kein Testskript.
+**Stand: 52 Tests (Vitest) in `apps/bot/tests`.** Abgedeckt: Fundament, Bank-Ledger, Casino, Auto-Mod-Regeln, Warteschlange, Befehle (Discord-Grenzen, Parität Aktion zu Slash-Command), Sprachdateien (Schlüssel und Platzhalter in de und en gleich), Nutzerdaten und Log.
 
-**Geplant, nicht umgesetzt.**
+- Befehl: `pnpm --filter @zdc/bot test`. Die Tests laufen gegen eine Wegwerf-PostgreSQL über `TEST_DATABASE_URL` (Vorgabe `postgres://test:test@localhost:55432/test`). Start z. B. mit `docker run -d --name zdc-test-pg -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test -p 55432:5432 postgres:17`.
+- Paritätstest (Aktions-Register): prüft bisher nur, dass jede Aktion einen Slash-Command hat. Die Dashboard-Route wird ergänzt, sobald das Dashboard steht (Abschnitt 5.2).
+- Weitere Prüfungen: `pnpm build` und `pnpm typecheck`.
 
-- Vorschlag: Vitest für Unit-Tests.
-- Integrationstests gegen eine PostgreSQL-Instanz (Wegwerf-Container).
-- Paritätstest (Aktions-Register): schlägt fehl, wenn eine Aktion keine Dashboard-Route oder keinen Slash-Command hat (Abschnitt 5.2).
-- Bank-Ledger-Tests: Saldo-Prüfung, Idempotenz bei doppeltem Schlüssel, Rollback bei Fehler mitten in der Transaktion, parallele Buchungen auf dasselbe Konto.
-- Zufallstests für Casino: Verteilung der Ergebnisse gegen die festgelegte Quote, nicht gegen eine Einzelrunde.
-- Geplante Testbefehle: siehe AGENTS.md, Abschnitt „Testen“.
+**Nicht live getestet** (braucht eine Discord-Verbindung): echter Login, Rollenanlage, Befehlsregistrierung, Sprachkanal und Wiedergabe, Tickets, Auto-Mod und Reaktions-Rollen im Server, Buttons und Menüs. Grund: Im Developer Portal fehlen noch die Intents Server Members und Message Content („Used disallowed intents“).
+
+**Offline geprüft:** Typprüfung, Build, Tests, Docker-Images, Lavalink lädt beide Plugins, Suche (`ytsearch`) und Spotify-Metadaten (`spsearch`) liefern Treffer.

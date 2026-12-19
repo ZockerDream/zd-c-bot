@@ -1,10 +1,16 @@
 import { and, eq } from "drizzle-orm";
 import type { Guild } from "discord.js";
-import { type Db, auditLog, guildSettings, guilds } from "@zdc/db";
+import { type Db, auditLog, guildSettings, guilds, ticketCategories } from "@zdc/db";
 import { ADMIN_ROLE_NAME, SETTING_DASHBOARD_ROLE_ID } from "@zdc/shared";
 
 /** Legt den Server in der Datenbank an und erstellt die Verwaltungsrolle, falls sie fehlt. */
 export async function setupGuild(db: Db, guild: Guild): Promise<void> {
+  // Feste Ticket-Kategorie „Datenschutz“ (Löschwünsche). Gibt es auf jedem Server.
+  await db
+    .insert(ticketCategories)
+    .values({ guildId: guild.id, name: "Datenschutz", systemKind: "privacy" })
+    .onConflictDoNothing();
+
   await db
     .insert(guilds)
     .values({ guildId: guild.id, name: guild.name })

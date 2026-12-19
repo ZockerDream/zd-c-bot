@@ -1,8 +1,12 @@
-import { Client, Events, GatewayIntentBits, REST, Routes } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, REST, Routes } from "discord.js";
 import { createDb, runMigrations } from "@zdc/db";
 import { databaseUrl, optionalEnv, requireEnv } from "@zdc/shared";
-import { commands } from "./commands/index.js";
+import type { App } from "./app.js";
+import { commands, handlers } from "./commands/index.js";
+import { registerMemberEvents } from "./events/members.js";
+import { registerAutoRoles, registerAutomod } from "./events/automod.js";
 import { setupGuild } from "./guild-setup.js";
+import { MusicService } from "./music/service.js";
 import { startInternalApi } from "./internal-api.js";
 
 const token = requireEnv("DISCORD_TOKEN");
@@ -18,11 +22,24 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildMembers, // privilegiert
     GatewayIntentBits.MessageContent, // privilegiert
     GatewayIntentBits.GuildModeration
-  ]
+  ],
+  // Für Reaktionsrollen und Nachrichten-Logs, die nicht im Cache liegen.
+  partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.GuildMember, Partials.Channel]
 });
+const music = new MusicService(client, db, {
+  host: optionalEnv("LAVALINK_HOST", "lavalink"),
+  port: Number(optionalEnv("LAVALINK_PORT", "2333")),
+  password: requireEnv("LAVALINK_PASSWORD"),
+  defaultVolume: Number(optionalEnv("DEFAULT_VOLUME", "50"))
+});
+const app: App = { db, client, music };
+registerMemberEvents(app);
+registerAutomod(app);
+registerAutoRoles(app);
 
 startInternalApi(internalSecret, 3001, () => client.isReady());
 
@@ -43,16 +60,21 @@ client.on(Events.GuildCreate, (guild) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-  const command = commands.find((c) => c.data.name === interaction.commandName);
-  if (!command) return;
   try {
-    await command.execute(interaction);
+    if (interaction.isChatInputCommand()) {
+      await commands.find((c) => c.data.name === interaction.commandName)?.execute(interaction, app);
+    } else if (interaction.isAutocomplete()) {
+      await commands.find((c) => c.data.name === interaction.commandName)?.autocomplete?.(interaction, app);
+    } else if (interaction.isMessageComponent()) {
+      const [ns, ...parts] = interaction.customId.split(":");
+      const h = handlers.find((x) => x.namespace === ns);
+      if (h?.component && (interaction.isButton() || interaction.isStringSelectMenu())) await h.component(interaction, parts, app);
+    } else if (interaction.isModalSubmit()) {
+      const [ns, ...parts] = interaction.customId.split(":");
+      await handlers.find((x) => x.namespace === ns)?.modal?.(interaction, parts, app);
+    }
   } catch (err) {
-    console.error(`Befehl ${interaction.commandName} fehlgeschlagen:`, err);
-    const msg = { content: "Beim Ausführen ist ein Fehler aufgetreten.", ephemeral: true };
-    if (interaction.replied || interaction.deferred) await interaction.followUp(msg);
-    else await interaction.reply(msg);
+    console.error("Unbehandelter Fehler in Interaktion:", err);
   }
 });
 

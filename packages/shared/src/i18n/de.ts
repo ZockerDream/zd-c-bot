@@ -1,0 +1,83 @@
+import { deBank } from "./bank.de.js";
+import { deTicket } from "./ticket.de.js";
+import { deAutomod } from "./automod.de.js";
+import { deMusic } from "./music.de.js";
+import { deLog } from "./log.de.js";
+import { deMod } from "./mod.de.js";
+
+export const de = {
+  ...deMod,
+  ...deBank,
+  ...deTicket,
+  ...deAutomod,
+  ...deMusic,
+  ...deLog,
+  "common.no_permission": "Dafür brauchst du die Rolle „{role}“.",
+  "common.guild_only": "Dieser Befehl funktioniert nur auf einem Server.",
+  "common.error": "Beim Ausführen ist ein Fehler aufgetreten.",
+  "common.confirm": "Bestätigen",
+  "common.cancel": "Abbrechen",
+  "common.cancelled": "Abgebrochen.",
+  "common.expired": "Diese Anfrage ist abgelaufen. Bitte den Befehl erneut ausführen.",
+  "common.not_yours": "Das ist nicht deine Anfrage.",
+  "common.page": "Seite {page}/{pages}",
+  "common.none": "Keine Einträge.",
+  "common.prev": "Zurück",
+  "common.next": "Weiter",
+  "ping.pong": "Pong.",
+
+  "settings.title": "Einstellungen",
+  "settings.pick_category": "Wähle eine Kategorie.",
+  "settings.category_title": "Einstellungen: {category}",
+  "settings.value": "{option}: {value}",
+  "settings.set": "{option} wurde auf {value} gesetzt.",
+  "settings.unknown_option": "Unbekannte Option.",
+  "settings.need_option": "Gib eine Option an.",
+  "settings.invalid_boolean": "Bitte „ja“ oder „nein“ angeben.",
+  "settings.invalid_integer": "Bitte eine ganze Zahl angeben.",
+  "settings.out_of_range": "Der Wert liegt außerhalb des erlaubten Bereichs.",
+  "settings.too_long": "Der Text ist zu lang.",
+  "settings.invalid_enum": "Ungültiger Wert. Erlaubt: {values}.",
+  "settings.invalid_id": "Bitte einen Kanal oder eine Rolle erwähnen oder die ID angeben (leer lassen zum Löschen).",
+  "settings.toggle": "Umschalten",
+  "settings.edit": "Ändern",
+  "settings.edit_title": "{option} ändern",
+  "settings.edit_label": "Neuer Wert",
+
+  "cat.allgemein": "Allgemein",
+  "cat.sprache": "Sprache",
+  "cat.musik": "Musik",
+  "cat.tickets": "Tickets",
+  "cat.casino": "Casino und Bank",
+  "cat.automod": "Auto-Mod",
+  "cat.autorollen": "Auto-Rollen",
+  "cat.logs": "Logs",
+
+  "opt.waehrung": "Währungsname",
+  "opt.startguthaben": "Startguthaben",
+  "opt.verwaltungsrolle": "Verwaltungsrolle",
+  "opt.sprache": "Sprache",
+  "opt.lautstaerke": "Standard-Lautstärke",
+  "opt.now_playing_posten": "Now Playing posten",
+  "opt.textkanal": "Textkanal für Musik",
+  "opt.panel_kanal": "Kanal für das Ticket-Panel",
+  "opt.ticket_kategorie": "Discord-Kategorie für Tickets",
+  "opt.transkript_kanal": "Kanal für Transkripte",
+  "opt.max_offen": "Max. offene Tickets pro Nutzer",
+  "opt.blackjack": "Blackjack aktiv",
+  "opt.roulette": "Roulette aktiv",
+  "opt.max_einsatz": "Max. Einsatz pro Runde",
+  "opt.tageslimit_verlust": "Tageslimit für Verluste",
+  "opt.taeglich_belohnung": "Täglich-Belohnung",
+  "opt.spiel_cooldown": "Cooldown Spiele (Sekunden)",
+  "opt.ueberweisung_cooldown": "Cooldown Überweisung (Sekunden)",
+  "opt.aktiv": "Aktiv",
+  "opt.log_kanal": "Log-Kanal",
+  "opt.mitglieder": "Mitglieder-Ereignisse",
+  "opt.nachrichten": "Nachrichten-Ereignisse",
+  "opt.moderation": "Moderation",
+  "opt.bank": "Bank",
+  "opt.tickets": "Tickets"
+} as const;
+
+export type MessageKey = keyof typeof de;

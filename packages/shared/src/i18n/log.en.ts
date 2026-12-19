@@ -1,0 +1,32 @@
+import type { deLog } from "./log.de.js";
+
+export const enLog: Record<keyof typeof deLog, string> = {
+  "log.title": "Audit log",
+  "log.empty": "No matching entries.",
+  "log.line": "<t:{time}:f> · `{event}` · {actor}{target}",
+  "log.line_target": " → {target}",
+  "log.actor_system": "System",
+  "log.filter_note": "Filter: {filter}",
+  "log.exported": "{count} entries exported.",
+  "log.delete_confirm": "Really delete {count} audit entries ({scope})? This cannot be undone.",
+  "log.delete_scope_all": "all",
+  "log.delete_scope_older": "older than {days} days",
+  "log.delete_nothing": "There are no entries that match.",
+  "log.deleted": "{count} audit entries deleted.",
+  "data.search_title": "Stored data for {user}",
+  "data.search_line": "{label}: **{count}**",
+  "data.label.audit": "Audit entries",
+  "data.label.member_events": "Member events",
+  "data.label.moderation": "Moderation actions",
+  "data.label.bank_accounts": "Bank accounts",
+  "data.label.bank_ledger": "Ledger entries",
+  "data.label.game_rounds": "Game rounds",
+  "data.label.tickets": "Tickets",
+  "data.label.transcripts": "Transcripts with messages",
+  "data.label.playlists": "Playlists",
+  "data.label.automod": "Auto-mod offenses",
+  "data.exported": "All data stored about {user} (JSON, this server only).",
+  "data.delete_confirm": "Delete or anonymize all personal data of {user} on this server? Ledger entries stay with a pseudonym. This cannot be undone.",
+  "data.deleted": "The data of {user} was deleted or anonymized. Pseudonym of the bank entries: `{pseudonym}`",
+  "data.bot_user": "No user data is kept for bots."
+};

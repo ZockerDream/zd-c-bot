@@ -2,7 +2,7 @@
 
 Eigenständiger Discord-Bot mit Musikwiedergabe im Sprachkanal, Ticketsystem, Minispielen mit virtueller Währung, Serververwaltung und Audit-Log. Verwaltung über ein Web-Dashboard.
 
-Status: Grundgerüst steht. Monorepo, Compose-Stack, Datenbank-Migrationen, Bot mit `/ping` und Verwaltungsrolle, Dashboard-Platzhalter. Die Module (Musik, Tickets, Minispiele, Auto-Mod, Dashboard-Anmeldung) folgen. Details: [TECHNICAL.md](TECHNICAL.md), Abschnitt 8.
+Status: Der Bot ist gebaut. Alle Module (Einstellungen, Mitglieder und Moderation, Bank, Casino, Tickets, Auto-Mod, Auto-Rollen, Musik, Audit-Log, Nutzerdaten) sind als Befehle und Aktionen vorhanden (Bot fertig, Dashboard offen). Das Web-Dashboard ist noch nicht gebaut, bisher gibt es nur eine Platzhalterseite. Die Befehle sind nicht live in Discord getestet (siehe Abschnitt Tests). Details: [TECHNICAL.md](TECHNICAL.md), Abschnitt 8.
 
 ## Funktionsübersicht
 
@@ -16,6 +16,16 @@ Status: Grundgerüst steht. Monorepo, Compose-Stack, Datenbank-Migrationen, Bot 
 - **Web-Dashboard (Zugang):** Zugang für Mitglieder mit der Rolle „zd-c bot verwaltung“ auf dem jeweiligen Server (Server-Eigentümer immer). Mehrere Server, Deutsch und Englisch.
 
 Details: [CONCEPT.md](CONCEPT.md).
+
+## Befehle
+
+Slash-Befehle, nach Bereich (Details: [CONCEPT.md](CONCEPT.md), Abschnitt 9):
+
+- `/ping`: Lebenszeichen des Bots
+- `/einstellungen`: Einstellungen je Kategorie, ohne Angaben als Panel
+- `/musik`, `/ticket`, `/bank`, `/casino`: Musik, Tickets, Konto und Minispiele
+- `/mitglied`, `/mod`, `/automod`, `/autorollen`: Mitglieder, Moderation, Auto-Mod und Auto-Rollen
+- `/log`, `/nutzerdaten`: Audit-Log und Löschwünsche (Löschen nur mit Bestätigung)
 
 ## Architektur
 
@@ -92,6 +102,17 @@ docker compose up -d --build
 - Migrationen laufen beim Start von Bot und Dashboard automatisch. Ein manueller Schritt ist nicht nötig.
 - Das Dashboard ist unter `DASHBOARD_PORT` auf dem Host erreichbar (HTTP). Für den Zugriff per HTTPS braucht es einen eigenen Reverse-Proxy mit Zertifikat (siehe Abschnitt Sicherheit).
 - Backup: noch nicht eingerichtet. Die Daten liegen im Docker-Volume `zd-c-bot_db-data`. Vor `docker compose down -v` ist das Volume nicht mehr zu retten (`-v` löscht es).
+
+## Tests
+
+Die Tests (Vitest) laufen gegen eine Wegwerf-PostgreSQL. Start:
+
+```bash
+docker run -d --name zdc-test-pg -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test -p 55432:5432 postgres:17
+pnpm --filter @zdc/bot test
+```
+
+Die Verbindung steht in `TEST_DATABASE_URL` (Vorgabe `postgres://test:test@localhost:55432/test`).
 
 ## Sicherheit
 
