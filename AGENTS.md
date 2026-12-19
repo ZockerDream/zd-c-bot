@@ -19,6 +19,13 @@ Kurzbeschreibung: _noch festzulegen_ (Zweck des Bots, Plattform, Zielgruppe).
 - Antworten und Doku auf Deutsch.
 - Doku (README, CONCEPT, TECHNICAL, diese Datei) bei jeder relevanten Änderung mitpflegen.
 
+## Modellwahl
+
+- **Opus** als Advisor: vor größeren Entscheidungen und vor dem Abschluss um Rat fragen.
+- **Sonnet** für Code: Programmieren, Ändern, Fehlersuche, Tests.
+- **Haiku** für Text, Doku und Recherche: README, CONCEPT, TECHNICAL, Kommentare, Suche im Netz oder Repo.
+- Bei Unteragenten das passende Modell mitgeben (`model`: `opus`, `sonnet`, `haiku`).
+
 ## Stack
 
 _Noch festzulegen._ (Sprache, Framework, Datenbank, Betrieb, z. B. Docker Compose.)
