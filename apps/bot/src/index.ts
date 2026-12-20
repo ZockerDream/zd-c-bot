@@ -60,6 +60,7 @@ client.on(Events.GuildCreate, (guild) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  console.log(`Interaktion: typ=${interaction.type} ${interaction.isChatInputCommand() ? interaction.commandName : ''}`);
   try {
     if (interaction.isChatInputCommand()) {
       await commands.find((c) => c.data.name === interaction.commandName)?.execute(interaction, app);
